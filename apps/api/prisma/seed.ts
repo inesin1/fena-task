@@ -1,22 +1,16 @@
-import dotenv from "dotenv";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client.js";
+import "../src/environment.js";
 
-dotenv.config({ path: new URL("../../.env", import.meta.url) });
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) throw new Error("DATABASE_URL is required to seed the database");
+
+const adapter = new PrismaPg({ connectionString });
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
-  await prisma.notification.deleteMany();
-  await prisma.refund.deleteMany();
-  await prisma.payment.deleteMany();
-  await prisma.orderItem.deleteMany();
-  await prisma.order.deleteMany();
-  await prisma.discountCoupon.deleteMany();
-  await prisma.customer.deleteMany();
-  await prisma.product.deleteMany();
-
-  await prisma.customer.createMany({
+  const customers = prisma.customer.createMany({
+    skipDuplicates: true,
     data: [
       {
         id: "customer-gb-1",
@@ -39,7 +33,8 @@ async function main() {
     ],
   });
 
-  await prisma.discountCoupon.createMany({
+  const coupons = prisma.discountCoupon.createMany({
+    skipDuplicates: true,
     data: [
       {
         code: "FURNITURE10",
@@ -65,7 +60,8 @@ async function main() {
     ],
   });
 
-  await prisma.product.createMany({
+  const products = prisma.product.createMany({
+    skipDuplicates: true,
     data: [
       {
         id: "product-chair",
@@ -109,6 +105,8 @@ async function main() {
       },
     ],
   });
+
+  await prisma.$transaction([customers, coupons, products]);
 
   console.log("Seeded customers, coupons and products.");
 }

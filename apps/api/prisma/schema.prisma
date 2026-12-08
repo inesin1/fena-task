@@ -29,6 +29,12 @@ enum OrderStatus {
   refunded
 }
 
+enum OrderPaymentStatus {
+  pending
+  succeeded
+  expired
+}
+
 enum PaymentStatus {
   pending
   succeeded
@@ -106,7 +112,7 @@ model Order {
   deliveryCountry    DeliveryCountry
   currency           OrderCurrency
   status             OrderStatus @default(pending)
-  paymentStatus      PaymentStatus @default(pending)
+  paymentStatus      OrderPaymentStatus @default(pending)
   subtotalMinor      Int
   discountMinor      Int         @default(0)
   vatMinor           Int
@@ -119,7 +125,7 @@ model Order {
   items              OrderItem[]
   payments           Payment[]
   refunds            Refund[]
-  notifications      Notification[]
+  notification       Notification?
 
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
@@ -156,12 +162,15 @@ model Payment {
   status         PaymentStatus    @default(pending)
   attemptNumber  Int
   simulatedResult PaymentSimulation?
+  idempotencyKey  String?
   completedAt    DateTime?
 
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
+  // The payment constraints migration also limits each order to one succeeded attempt.
   @@unique([orderId, attemptNumber])
+  @@unique([orderId, idempotencyKey])
 }
 
 model Refund {
@@ -177,7 +186,7 @@ model Refund {
 
 model Notification {
   id          String             @id @default(cuid())
-  orderId     String
+  orderId     String             @unique
   order       Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
   status      NotificationStatus @default(pending)
   attemptCount Int               @default(0)

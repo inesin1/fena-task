@@ -1,9 +1,5 @@
-import type {
-  CalculatedOrderTotals,
-  DeliveryCountry,
-  OrderItemInput,
-} from "./types.js";
-import { OrderCreationError } from "./types.js";
+import type { DeliveryCountry } from "@fena/shared";
+import type { CalculatedOrderTotals } from "./types.js";
 
 export function roundPositiveRatio(numerator: number, denominator: number): number {
   if (!Number.isSafeInteger(numerator) || numerator < 0) {
@@ -12,10 +8,18 @@ export function roundPositiveRatio(numerator: number, denominator: number): numb
   if (!Number.isSafeInteger(denominator) || denominator <= 0) {
     throw new Error("Denominator must be a positive safe integer");
   }
-  return Math.floor((numerator + denominator / 2) / denominator);
+  return roundPositiveBigIntRatio(BigInt(numerator), BigInt(denominator));
 }
 
-export function getVatRateBasisPoints(country: DeliveryCountry): number {
+function roundPositiveBigIntRatio(numerator: bigint, denominator: bigint): number {
+  const quotient = (numerator + denominator / 2n) / denominator;
+  if (quotient > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Rounded amount exceeds the safe integer range");
+  }
+  return Number(quotient);
+}
+
+function getVatRateBasisPoints(country: DeliveryCountry): number {
   if (country === "GB") return 2000;
   if (country === "IE") return 2300;
   throw new Error(`Unsupported delivery country: ${country}`);
@@ -25,9 +29,17 @@ export function calculateOrderTotals(
   subtotalMinor: number,
   country: DeliveryCountry,
   couponPercentage = 0,
+  eligibleSubtotalMinor = subtotalMinor,
 ): CalculatedOrderTotals {
   if (!Number.isSafeInteger(subtotalMinor) || subtotalMinor < 0) {
     throw new Error("Subtotal must be a non-negative safe integer");
+  }
+  if (
+    !Number.isSafeInteger(eligibleSubtotalMinor) ||
+    eligibleSubtotalMinor < 0 ||
+    eligibleSubtotalMinor > subtotalMinor
+  ) {
+    throw new Error("Eligible subtotal must be between zero and the order subtotal");
   }
   if (
     !Number.isSafeInteger(couponPercentage) ||
@@ -37,63 +49,62 @@ export function calculateOrderTotals(
     throw new Error("Coupon percentage must be an integer between 0 and 100");
   }
 
-  const discountMinor = roundPositiveRatio(
-    subtotalMinor * couponPercentage,
-    100,
+  const discountMinor = roundPositiveBigIntRatio(
+    BigInt(eligibleSubtotalMinor) * BigInt(couponPercentage),
+    100n,
   );
   const netMinor = subtotalMinor - discountMinor;
-  const vatMinor = roundPositiveRatio(
-    netMinor * getVatRateBasisPoints(country),
-    10000,
+  const vatMinor = roundPositiveBigIntRatio(
+    BigInt(netMinor) * BigInt(getVatRateBasisPoints(country)),
+    10000n,
   );
+  const totalMinor = netMinor + vatMinor;
+  if (!Number.isSafeInteger(totalMinor)) {
+    throw new Error("Total amount exceeds the safe integer range");
+  }
 
   return {
     subtotalMinor,
     discountMinor,
     netMinor,
     vatMinor,
-    totalMinor: netMinor + vatMinor,
+    totalMinor,
   };
-}
-
-export function mergeOrderItemInputs(
-  items: OrderItemInput[],
-): OrderItemInput[] {
-  const quantities = new Map<string, number>();
-  for (const item of items) {
-    if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
-      throw new OrderCreationError(
-        "INVALID_QUANTITY",
-        `Quantity for product ${item.productId} must be a positive integer`,
-      );
-    }
-    quantities.set(
-      item.productId,
-      (quantities.get(item.productId) ?? 0) + item.quantity,
-    );
-  }
-  return Array.from(quantities, ([productId, quantity]) => ({
-    productId,
-    quantity,
-  }));
 }
 
 export function allocateWholeAmount(
   weights: number[],
   amount: number,
 ): number[] {
-  const weightTotal = weights.reduce((sum, weight) => sum + weight, 0);
-  if (weightTotal === 0) return weights.map(() => 0);
-
-  const allocations = weights.map((weight) =>
-    Math.floor((weight * amount) / weightTotal),
-  );
-  let remainder = amount - allocations.reduce((sum, value) => sum + value, 0);
-
-  for (let index = 0; remainder > 0; index = (index + 1) % weights.length) {
-    allocations[index]! += 1;
-    remainder -= 1;
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw new Error("Amount must be a non-negative safe integer");
+  }
+  for (const weight of weights) {
+    if (!Number.isSafeInteger(weight) || weight < 0) {
+      throw new Error("Weights must be non-negative safe integers");
+    }
   }
 
-  return allocations;
+  const weightTotal = weights.reduce((sum, weight) => sum + BigInt(weight), 0n);
+  if (amount === 0) return weights.map(() => 0);
+  if (weightTotal === 0n) throw new Error("Cannot allocate a positive amount without positive weights");
+
+  const allocations = weights.map((weight) => {
+    const weightedAmount = BigInt(weight) * BigInt(amount);
+    return {
+      whole: Number(weightedAmount / weightTotal),
+      remainder: weightedAmount % weightTotal,
+    };
+  });
+  const allocatedWhole = allocations.reduce((sum, line) => sum + line.whole, 0);
+  const unallocated = amount - allocatedWhole;
+  const byRemainder = allocations
+    .filter((line) => line.remainder > 0n)
+    .sort((left, right) => Number(right.remainder - left.remainder));
+
+  for (const line of byRemainder.slice(0, unallocated)) {
+    line.whole += 1;
+  }
+
+  return allocations.map((line) => line.whole);
 }

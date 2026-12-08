@@ -1,0 +1,145 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "../../generated/prisma/client.js";
+import { createOrder } from "./index.js";
+
+const email = "alice@example.com";
+const desk = { productId: "desk", quantity: 1 };
+const camera = { productId: "camera", quantity: 1 };
+
+function mockDatabase() {
+  const tx = {
+    customer: {
+      findUnique: vi.fn().mockResolvedValue({
+        id: "customer-1",
+        email,
+        deliveryCountry: "GB",
+        orderCurrency: "GBP",
+      }),
+    },
+    product: {
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: "desk",
+          name: "Desk",
+          category: "furniture",
+          gbpMinor: 5,
+          inStock: 2,
+          allowSellingWhenOutOfStock: false,
+        },
+        {
+          id: "camera",
+          name: "Camera",
+          category: "electronics",
+          gbpMinor: 10,
+          inStock: 1,
+          allowSellingWhenOutOfStock: true,
+        },
+      ]),
+    },
+    discountCoupon: {
+      findUnique: vi.fn().mockResolvedValue({
+        code: "FURNITURE10",
+        expired: false,
+        category: "furniture",
+        discountPercentage: 10,
+      }),
+    },
+    order: { create: vi.fn().mockResolvedValue({ id: "order-1" }) },
+    payment: { create: vi.fn() },
+    $executeRaw: vi.fn().mockResolvedValue(1),
+  };
+  const $transaction = vi.fn((run: (transaction: typeof tx) => unknown) => run(tx));
+  const database = { $transaction } as unknown as PrismaClient;
+  return { database, tx, $transaction };
+}
+
+describe("createOrder", () => {
+  it("rejects an empty cart before opening a transaction", async () => {
+    const { database, $transaction } = mockDatabase();
+
+    await expect(createOrder(database, { email, items: [] })).rejects.toMatchObject({
+      code: "EMPTY_ORDER",
+    });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { case: "zero quantity", items: [{ ...desk, quantity: 0 }] },
+    { case: "merged quantity exceeds the limit", items: [{ ...desk, quantity: 2_147_483_647 }, desk] },
+  ])("rejects invalid quantities ($case)", async ({ items }) => {
+    const { database, $transaction } = mockDatabase();
+
+    await expect(createOrder(database, { email, items })).rejects.toMatchObject({
+      code: "INVALID_QUANTITY",
+    });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("discounts matching items in a mixed cart and updates stock in product ID order", async () => {
+    const { database, tx } = mockDatabase();
+    const createdAt = new Date("2026-12-08T12:00:00Z");
+
+    await createOrder(
+      database,
+      { email, items: [desk, camera, desk], couponCode: "FURNITURE10" },
+      createdAt,
+    );
+
+    expect(tx.order.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        createdAt,
+        expiresAt: new Date("2026-12-08T12:10:00Z"),
+        subtotalMinor: 20,
+        discountMinor: 1,
+        vatMinor: 4,
+        totalMinor: 23,
+        items: {
+          create: [
+            expect.objectContaining({
+              productId: "desk", quantity: 2, lineDiscountMinor: 1, lineTotalMinor: 11,
+            }),
+            expect.objectContaining({
+              productId: "camera", quantity: 1, lineDiscountMinor: 0, lineTotalMinor: 12,
+            }),
+          ],
+        },
+      }),
+      include: { items: true },
+    });
+    const stockUpdates = tx.$executeRaw.mock.calls.map(([, quantity, productId]) => ({ quantity, productId }));
+    expect(stockUpdates).toEqual([
+      { quantity: 1, productId: "camera" },
+      { quantity: 2, productId: "desk" },
+    ]);
+  });
+
+  it("rejects a category coupon when no item matches", async () => {
+    const { database, tx } = mockDatabase();
+
+    await expect(
+      createOrder(database, { email, items: [camera], couponCode: "FURNITURE10" }),
+    ).rejects.toMatchObject({ code: "INVALID_COUPON" });
+    expect(tx.order.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects the transaction when stock is no longer available at the update", async () => {
+    const { database, tx } = mockDatabase();
+    tx.$executeRaw.mockResolvedValueOnce(0);
+
+    await expect(createOrder(database, { email, items: [desk] })).rejects.toMatchObject({
+      code: "INSUFFICIENT_STOCK",
+    });
+    expect(tx.payment.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a line subtotal that cannot fit in a PostgreSQL integer", async () => {
+    const { database } = mockDatabase();
+
+    await expect(
+      createOrder(database, {
+        email,
+        items: [{ productId: "camera", quantity: 2147483647 }],
+      }),
+    ).rejects.toMatchObject({ code: "ORDER_AMOUNT_TOO_LARGE" });
+  });
+});

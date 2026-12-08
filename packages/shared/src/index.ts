@@ -3,7 +3,8 @@ export type OrderCurrency = "GBP" | "EUR";
 export type ProductCategory = "furniture" | "electronics" | null;
 
 export type OrderStatus = "pending" | "paid" | "expired" | "refunded";
-export type PaymentStatus = "pending" | "succeeded" | "failed" | "expired";
+export type OrderPaymentStatus = "pending" | "succeeded" | "expired";
+export type PaymentStatus = OrderPaymentStatus | "failed";
 export type RefundStatus = "pending" | "succeeded";
 export type NotificationStatus = "pending" | "processing" | "succeeded" | "failed";
 

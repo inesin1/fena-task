@@ -1,22 +1,4 @@
-import type {
-  Customer,
-  DiscountCoupon,
-  Product,
-  Order,
-  DeliveryCountry,
-  OrderCurrency,
-  ProductCategory,
-} from "../../generated/prisma/client.js";
-
-export type {
-  Customer,
-  DiscountCoupon,
-  Product,
-  Order,
-  DeliveryCountry,
-  OrderCurrency,
-  ProductCategory,
-};
+import type { DeliveryCountry, OrderCurrency } from "@fena/shared";
 
 export interface OrderItemInput {
   productId: string;
@@ -43,11 +25,13 @@ export type OrderCreationErrorCode =
   | "UNKNOWN_CUSTOMER"
   | "COUNTRY_MISMATCH"
   | "CURRENCY_MISMATCH"
+  | "EMPTY_ORDER"
   | "INVALID_QUANTITY"
   | "UNKNOWN_PRODUCT"
   | "PRODUCT_PRICE_MISSING"
   | "INSUFFICIENT_STOCK"
-  | "INVALID_COUPON";
+  | "INVALID_COUPON"
+  | "ORDER_AMOUNT_TOO_LARGE";
 
 export class OrderCreationError extends Error {
   constructor(
