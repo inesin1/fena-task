@@ -2,7 +2,7 @@
 
 ## Status
 
-Phases 1 through 4 are complete:
+Phases 1 through 5 are complete:
 
 - domain model documented;
 - npm monorepository created;
@@ -12,7 +12,9 @@ Phases 1 through 4 are complete:
 - Prisma and PostgreSQL foundation created;
 - Docker Compose configuration created.
 
-The backend currently exposes the `/health` endpoint. Order functionality is implemented in subsequent phases.
+The [REST API](PLAN.md#phase-5-backend-api) supports order creation, simulated payments and full refunds. Routes and request validation live in `apps/api/src/api`. Transactional order operations live in `apps/api/src/orders`. The expiration worker and email delivery are upcoming phases.
+
+Payment and refund endpoints return HTTP 201 for a new operation and HTTP 200 for a replay. To retry a payment request safely after a network error, send the same `Idempotency-Key` and simulated result. A key can contain up to 128 letters, digits or `.`, `_`, `:`, `-` characters. Reusing an attempt's key with a different result returns HTTP 409. To simulate a new attempt after a failure, use a fresh key.
 
 ## Monorepository structure
 
@@ -27,7 +29,7 @@ docs/
 
 ## Requirements
 
-- Node.js 20 or newer;
+- Node.js 20.19+ (20.x), 22.12+ (22.x), or 24+;
 - npm 10 or newer;
 - Docker Desktop or a local PostgreSQL 17 instance.
 
@@ -63,6 +65,8 @@ The seed includes:
 - furniture and electronics products;
 - valid and expired coupon examples.
 
+Running the seed more than once adds missing sample records and preserves existing orders, stock and edits to sample records.
+
 Docker is required for the PostgreSQL container. If Docker is unavailable, configure `DATABASE_URL` for a local PostgreSQL instance.
 
 ## Build and test
@@ -71,6 +75,8 @@ Docker is required for the PostgreSQL container. If Docker is unavailable, confi
 npm run build
 npm test
 ```
+
+To run the PostgreSQL integration tests, apply migrations to a disposable database and run `npm test` with `FENA_TEST_DATABASE_URL` pointing to that database.
 
 ## Public content language
 

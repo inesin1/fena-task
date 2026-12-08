@@ -78,8 +78,8 @@ See [Domain Model](docs/DOMAIN_MODEL.md).
 - A customer order uses the customer's configured currency.
 - GB customers use GBP and IE customers use EUR.
 - A coupon must belong to the customer and must not be expired.
-- A coupon without a category applies to all supported product categories.
-- A coupon with a category applies only to matching products.
+- A coupon without a category applies to all items.
+- A category coupon discounts matching items in mixed orders and requires at least one match.
 - Prices are stored and calculated in integer minor units.
 - VAT and discount snapshots are fixed when an order is created.
 - Partial refunds are out of scope.
@@ -135,7 +135,11 @@ pending -> paid
 pending -> expired
 paid -> refunded
 
-Payment:
+Order payment status:
+pending -> succeeded
+pending -> expired
+
+Payment attempt:
 pending -> succeeded
 pending -> failed
 pending -> expired
@@ -144,7 +148,7 @@ Refund:
 pending -> succeeded
 ```
 
-Duplicate transitions must be rejected or made idempotent.
+Duplicate transitions must be rejected or made idempotent. Each order can have at most one successful attempt and one confirmation notification.
 
 ## Phase 4: Order calculation and creation
 
@@ -154,29 +158,32 @@ Duplicate transitions must be rejected or made idempotent.
 
 ```text
 subtotalMinor = sum(unitPriceMinor * quantity)
-discountMinor = round(subtotalMinor * couponPercentage / 100)
+eligibleSubtotalMinor = sum(unitPriceMinor * quantity for coupon-eligible items)
+discountMinor = round(eligibleSubtotalMinor * couponPercentage / 100)
 netMinor = subtotalMinor - discountMinor
 vatMinor = round(netMinor * vatRateBasisPoints / 10000)
 totalMinor = netMinor + vatMinor
 ```
 
-All calculations must use integer minor units and not floating-point money values.
+Use integer minor units and round percentage calculations half up. Allocate discounts to eligible items and VAT to net line amounts by largest remainder, using input order to break ties.
 
 ### Creation transaction
 
 1. Find the customer by email.
 2. Validate country and currency.
-3. Validate products and quantities.
+3. Require at least one item and validate products and quantities.
 4. Validate stock.
 5. Validate the coupon.
 6. Calculate and freeze order amounts.
 7. Create the order and order items.
-8. Update stock atomically.
+8. Update stock atomically in product ID order, consuming available stock for items that allow backorders.
 9. Set `expiresAt` to 10 minutes after creation.
 
 Every operation must roll back on validation or persistence failure.
 
 ## Phase 5: Backend API
+
+**Status:** Completed. [src/api/](apps/api/src/api/) handles HTTP routing and validation. [src/orders/](apps/api/src/orders/) owns transactional order creation, payment and refunds. Payment requests can expire overdue orders. Scheduled expiration and notification delivery are covered in phases 6 and 7.
 
 Minimum endpoints:
 
@@ -195,7 +202,7 @@ API behavior must include:
 - consistent JSON error responses;
 - appropriate 400, 404, 409 and 422 statuses;
 - transactional mutations;
-- idempotent payment and refund operations;
+- idempotent payment and refund operations, with an optional `Idempotency-Key` header for replaying failed attempts;
 - pagination for order lists.
 
 ## Phase 6: Payment and expiration
@@ -203,9 +210,9 @@ API behavior must include:
 ### Payment
 
 - A pending order may receive a simulated successful or failed payment attempt.
-- Successful payment changes payment to `succeeded` and order to `paid` atomically.
-- Failed payment changes payment to `failed` and leaves the order pending.
-- A retry may be allowed until the order expires.
+- Successful payment sets the attempt and `order.paymentStatus` to `succeeded` and `order.status` to `paid` atomically.
+- A failure sets only the attempt to `failed`. The order and its payment status stay `pending`.
+- Payment attempts, including retries, are allowed only before `expiresAt`.
 
 ### Expiration
 
@@ -213,17 +220,17 @@ The expiration worker must update an order only when:
 
 ```text
 order.status == pending
-payment.status == pending
-currentTime >= expiresAt
+order.paymentStatus == pending
+currentTime >= order.expiresAt
 ```
 
-Expiration must not depend on browser activity or an open frontend session.
+Set both order statuses to `expired` atomically, and expire any pending attempt in the same transaction. Preserve failed attempts in the history. Payment and expiration must use conditional writes so concurrent operations yield one transition. The worker must run independently of browser activity.
 
 The local implementation may use Redis/BullMQ or a simulated in-process scheduler.
 
 ## Phase 7: Asynchronous confirmation email
 
-- Successful payment creates a durable notification task or outbox event.
+- Successful payment creates one durable confirmation task in the payment transaction.
 - The payment endpoint must not wait for email delivery.
 - Email delivery failure must not change payment or order status.
 - Temporary failures must support retry with backoff.
@@ -247,8 +254,7 @@ Implement a responsive single-page experience containing:
 - quantity selection;
 - order preview with subtotal, discount, VAT and total;
 - payment success/failure simulation;
-- order list;
-- order details;
+- order list and details with the current order status and payment status;
 - available payment and refund actions;
 - loading and error states.
 
@@ -258,13 +264,15 @@ Implement a responsive single-page experience containing:
 
 - unknown customer email;
 - insufficient stock;
+- empty cart;
 - invalid quantity;
 - GB VAT;
 - IE VAT;
 - expired coupon;
-- category-specific coupon;
+- category-specific coupon in a mixed cart and in a cart with no matching items;
 - discount calculation;
 - VAT calculation;
+- line allocation with a zero-price item;
 - duplicate payment;
 - invalid refund state;
 - duplicate refund.
@@ -272,9 +280,12 @@ Implement a responsive single-page experience containing:
 ### Integration tests
 
 - transaction rollback on order creation failure;
+- backorders consume available stock without making it negative;
+- concurrent orders cannot oversell regular items;
 - atomic payment state transition;
 - payment failure leaves order pending;
 - expiration after 10 minutes;
+- expiration after a failed attempt without a retry;
 - paid order not expiring;
 - email failure does not change payment status;
 - temporary email retry;
@@ -299,11 +310,12 @@ The final README must contain:
 - test commands;
 - assumptions;
 - limitations;
+- key architecture decisions and reasons for the technology choices;
 - implemented local components;
 - simulated components;
 - production-only components;
 - Mermaid architecture diagram;
-- AI-assisted development summary.
+- AI-assisted development summary with a few representative prompts, excerpts or links where possible.
 
 The production architecture should cover:
 
@@ -330,7 +342,7 @@ The assessment is complete when:
 - confirmation email processing is asynchronous;
 - email failure does not affect payment success;
 - a paid order can be fully refunded;
-- order list and details are available;
+- order list and details are available and show order and payment statuses;
 - the interface works on mobile and desktop;
 - automated tests cover key scenarios;
 - setup and architecture documentation are clear;

@@ -37,14 +37,7 @@ A customer is found by email. Unknown email addresses cannot create an order.
 - `discountPercentage: number`
 - `category: "furniture" | "electronics" | null`
 
-A coupon is eligible when:
-
-- it is not expired;
-- it belongs to the customer placing the order;
-- its category is null or matches the product category;
-- the product has a price in the order currency.
-
-The discount percentage must be between 1 and 100.
+A coupon must belong to the customer and be unexpired. A coupon with no category applies to all items. A category coupon discounts only matching items in a mixed order and is rejected if no item matches. Each item must have a price in the order currency. The discount percentage must be between 1 and 100.
 
 ### Product
 
@@ -69,7 +62,7 @@ The order stores:
 
 - customer and email information;
 - delivery country and currency;
-- order and payment statuses;
+- order status and aggregate payment status;
 - subtotal, discount, VAT and total;
 - coupon snapshot;
 - expiration timestamp;
@@ -116,7 +109,8 @@ No `float` values are used for calculations:
 
 ```text
 subtotalMinor = sum(unitPriceMinor * quantity)
-discountMinor = round(subtotalMinor * couponPercentage / 100)
+eligibleSubtotalMinor = sum(unitPriceMinor * quantity for coupon-eligible items)
+discountMinor = round(eligibleSubtotalMinor * couponPercentage / 100)
 netMinor = subtotalMinor - discountMinor
 vatMinor = round(netMinor * vatRateBasisPoints / 10000)
 totalMinor = netMinor + vatMinor
@@ -127,7 +121,7 @@ VAT basis points:
 - GB: 2000 basis points, or 20%;
 - IE: 2300 basis points, or 23%.
 
-The implementation must define and consistently apply rounding for intermediate percentages.
+Percentages round half up. Allocate the discount across eligible lines in proportion to their subtotals and VAT across lines in proportion to their net amounts. Distribute remaining minor units to the largest fractional remainders, using cart order to break ties. Lines with zero weight receive zero.
 
 ## Order statuses
 
@@ -146,7 +140,11 @@ paid -> refunded
 
 Other transitions are prohibited.
 
-## Payment statuses
+## Order payment status
+
+An order has aggregate payment status `pending`, `succeeded` or `expired`. A failed attempt leaves it pending. A refund leaves the successful payment on record.
+
+## Payment attempt statuses
 
 - `pending`
 - `succeeded`
@@ -161,7 +159,7 @@ pending -> failed
 pending -> expired
 ```
 
-Successful payment and order status updates must be atomic.
+An order can have at most one successful payment attempt. On success, update the attempt and both order statuses atomically.
 
 ## Refund statuses
 
@@ -179,8 +177,8 @@ Refund is available only for a paid order.
 ## Inventory rules
 
 - Normal products cannot be ordered above `inStock`.
-- Products with `allowSellingWhenOutOfStock: true` may be sold when stock is exhausted.
-- Stock is updated atomically with order creation.
+- Products with `allowSellingWhenOutOfStock: true` consume available stock and may be sold beyond it. Stock stays at zero for the unfulfilled quantity.
+- Stock is updated atomically with order creation. Transactions update products in product ID order.
 - Failed or expired payments do not restore stock in the simplified local implementation.
 - Stock restoration behavior must be documented before adding it to a production implementation.
 
@@ -191,16 +189,16 @@ Refund is available only for a paid order.
 An expiration worker expires an order only if:
 
 - order status is `pending`;
-- payment status is `pending`;
+- the order's aggregate payment status is `pending`;
 - current time is at or beyond `expiresAt`.
 
-Expiration must not depend on browser activity.
+Expire the order and its aggregate payment status atomically, along with any pending payment attempt. A failed attempt stays failed in the payment history and does not prevent expiration. Payment and expiration must condition their writes on the current order status and the same deadline. The worker runs independently of browser activity.
 
 ## Confirmation email
 
 After successful payment:
 
-1. Create a durable notification event or queue task.
+1. Create one durable confirmation notification per order in the payment transaction.
 2. Return payment completion without waiting for email delivery.
 3. Leave payment and order status unchanged if delivery fails.
 4. Retry temporary failures with backoff.
