@@ -1,0 +1,192 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum DeliveryCountry {
+  GB
+  IE
+}
+
+enum OrderCurrency {
+  GBP
+  EUR
+}
+
+enum ProductCategory {
+  furniture
+  electronics
+}
+
+enum OrderStatus {
+  pending
+  paid
+  expired
+  refunded
+}
+
+enum PaymentStatus {
+  pending
+  succeeded
+  failed
+  expired
+}
+
+enum PaymentSimulation {
+  success
+  failure
+}
+
+enum RefundStatus {
+  pending
+  succeeded
+}
+
+enum NotificationStatus {
+  pending
+  processing
+  succeeded
+  failed
+}
+
+model Customer {
+  id                  String           @id
+  name                String
+  email               String           @unique
+  deliveryCountry     DeliveryCountry
+  orderCurrency       OrderCurrency
+  completedOrdersCount Int             @default(0)
+  abandonedOrdersCount Int             @default(0)
+  discountCoupons     DiscountCoupon[]
+  orders              Order[]
+
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+}
+
+model DiscountCoupon {
+  id                 String           @id @default(cuid())
+  code               String
+  expired            Boolean          @default(false)
+  discountPercentage Int
+  category           ProductCategory?
+  customerId         String
+  customer           Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@unique([customerId, code])
+}
+
+model Product {
+  id                         String          @id
+  name                       String
+  shortDescription           String
+  inStock                    Int
+  allowSellingWhenOutOfStock Boolean         @default(false)
+  category                   ProductCategory?
+  gbpMinor                   Int?
+  eurMinor                   Int?
+  orderItems                 OrderItem[]
+
+  createdAt                  DateTime        @default(now())
+  updatedAt                  DateTime        @updatedAt
+}
+
+model Order {
+  id                 String      @id @default(cuid())
+  customerId         String
+  customer           Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customerEmail      String
+  deliveryCountry    DeliveryCountry
+  currency           OrderCurrency
+  status             OrderStatus @default(pending)
+  paymentStatus      PaymentStatus @default(pending)
+  subtotalMinor      Int
+  discountMinor      Int         @default(0)
+  vatMinor           Int
+  totalMinor         Int
+  couponCode         String?
+  couponPercentage   Int?
+  expiresAt          DateTime
+  paidAt             DateTime?
+  refundedAt         DateTime?
+  items              OrderItem[]
+  payments           Payment[]
+  refunds            Refund[]
+  notifications      Notification[]
+
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([status, expiresAt])
+}
+
+model OrderItem {
+  id                String          @id @default(cuid())
+  orderId           String
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId         String
+  product           Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName       String
+  category          ProductCategory?
+  quantity          Int
+  unitPriceMinor    Int
+  lineSubtotalMinor Int
+  lineDiscountMinor Int             @default(0)
+  lineVatMinor      Int
+  lineTotalMinor    Int
+
+  createdAt         DateTime        @default(now())
+
+  @@unique([orderId, productId])
+  @@index([productId])
+}
+
+model Payment {
+  id             String           @id @default(cuid())
+  orderId        String
+  order          Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status         PaymentStatus    @default(pending)
+  attemptNumber  Int
+  simulatedResult PaymentSimulation?
+  completedAt    DateTime?
+
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([orderId, attemptNumber])
+}
+
+model Refund {
+  id          String       @id @default(cuid())
+  orderId     String       @unique
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  status      RefundStatus @default(pending)
+  completedAt DateTime?
+
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Notification {
+  id          String             @id @default(cuid())
+  orderId     String
+  order       Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status      NotificationStatus @default(pending)
+  attemptCount Int               @default(0)
+  availableAt DateTime           @default(now())
+  lastError   String?
+  completedAt DateTime?
+
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([status, availableAt])
+}
