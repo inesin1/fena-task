@@ -1,4 +1,5 @@
 import type { PaymentSimulation, Prisma, PrismaClient } from "../../generated/prisma/client.js";
+import { expirePendingOrders } from "./expire-orders.js";
 
 export type OrderActionErrorCode =
   | "ORDER_NOT_FOUND"
@@ -66,14 +67,7 @@ export async function payOrder(
 
     const now = new Date();
     if (order.expiresAt <= now) {
-      await tx.payment.updateMany({
-        where: { orderId: id, status: "pending" },
-        data: { status: "expired", completedAt: now },
-      });
-      await tx.order.update({
-        where: { id },
-        data: { status: "expired", paymentStatus: "expired" },
-      });
+      await expirePendingOrders(tx, [id], now);
       return null;
     }
 
@@ -93,7 +87,7 @@ export async function payOrder(
     if (status === "failed") return { payment, order, idempotent: false };
 
     const paidOrder = await tx.order.update({
-      where: { id },
+      where: { id, status: "pending", paymentStatus: "pending", expiresAt: { gt: now } },
       data: { status: "paid", paymentStatus: "succeeded", paidAt: now },
       include: { items: true },
     });

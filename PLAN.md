@@ -207,6 +207,8 @@ API behavior must include:
 
 ## Phase 6: Payment and expiration
 
+**Status:** Completed. The API starts an [expiration worker](apps/api/src/orders/expiration-worker.ts) that scans overdue orders at startup and after each polling interval.
+
 ### Payment
 
 - A pending order may receive a simulated successful or failed payment attempt.
@@ -226,7 +228,7 @@ currentTime >= order.expiresAt
 
 Set both order statuses to `expired` atomically, and expire any pending attempt in the same transaction. Preserve failed attempts in the history. Payment and expiration must use conditional writes so concurrent operations yield one transition. The worker must run independently of browser activity.
 
-The local implementation may use Redis/BullMQ or a simulated in-process scheduler.
+The local implementation uses an in-process scheduler with batches of up to 100 orders. Scans skip rows locked by another transaction and pick them up on a later pass if they are still eligible.
 
 ## Phase 7: Asynchronous confirmation email
 
