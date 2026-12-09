@@ -1,32 +1,8 @@
-import type { PaymentSimulation, Prisma, PrismaClient } from "../../generated/prisma/client.js";
+import type { PaymentSimulation, PrismaClient } from "../../generated/prisma/client.js";
 import { expirePendingOrders } from "./expire-orders.js";
-
-export type OrderActionErrorCode =
-  | "ORDER_NOT_FOUND"
-  | "ORDER_NOT_PENDING"
-  | "ORDER_EXPIRED"
-  | "REFUND_NOT_AVAILABLE"
-  | "IDEMPOTENCY_KEY_CONFLICT";
-
-export class OrderActionError extends Error {
-  constructor(public readonly code: OrderActionErrorCode, message: string) {
-    super(message);
-    this.name = "OrderActionError";
-  }
-}
+import { lockOrder, OrderActionError } from "./order-state.js";
 
 const paymentOmit = { idempotencyKey: true } as const;
-
-async function lockOrder(tx: Prisma.TransactionClient, id: string) {
-  // Payment and refunds take the same lock before reading state.
-  const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE
-  `;
-  if (rows.length === 0) {
-    throw new OrderActionError("ORDER_NOT_FOUND", "Order not found");
-  }
-  return tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
-}
 
 export async function payOrder(
   prisma: PrismaClient,
@@ -53,6 +29,7 @@ export async function payOrder(
       }
     }
 
+    if (order.status === "refunded") throw new OrderActionError("ORDER_NOT_PENDING", "Order is not pending");
     if (order.paymentStatus === "succeeded") {
       const payment = await tx.payment.findFirstOrThrow({
         where: { orderId: id, status: "succeeded" },
@@ -98,26 +75,4 @@ export async function payOrder(
   // Report expiration after committing the state change.
   if (!result) throw new OrderActionError("ORDER_EXPIRED", "Order has expired");
   return result;
-}
-
-export async function refundOrder(prisma: PrismaClient, id: string) {
-  return prisma.$transaction(async (tx) => {
-    const order = await lockOrder(tx, id);
-    const existing = await tx.refund.findUnique({ where: { orderId: id } });
-    if (existing) return { refund: existing, order, idempotent: true };
-    if (order.status !== "paid") {
-      throw new OrderActionError("REFUND_NOT_AVAILABLE", "Only paid orders can be refunded");
-    }
-
-    const now = new Date();
-    const refund = await tx.refund.create({
-      data: { orderId: id, status: "succeeded", completedAt: now },
-    });
-    const refundedOrder = await tx.order.update({
-      where: { id },
-      data: { status: "refunded", refundedAt: now },
-      include: { items: true },
-    });
-    return { refund, order: refundedOrder, idempotent: false };
-  });
 }

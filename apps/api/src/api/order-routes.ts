@@ -32,6 +32,7 @@ const orderListQuery = z.object({
 
 const paymentBody = z.object({ simulatedResult: z.enum(["success", "failure"]) });
 const paymentKey = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/).optional();
+const refundBody = z.object({}).strict();
 
 export function createOrdersRouter(prisma: PrismaClient) {
   const router = Router();
@@ -87,6 +88,7 @@ export function createOrdersRouter(prisma: PrismaClient) {
   });
 
   router.post("/:id/refunds", async (request, response) => {
+    parseRequest(refundBody, request.body ?? {});
     const { idempotent, refund, order } = await refundOrder(prisma, request.params.id);
     response.status(idempotent ? 200 : 201).json({ refund, order });
   });

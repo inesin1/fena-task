@@ -2,7 +2,7 @@
 
 ## Status
 
-Phases 1 through 6 are complete:
+Phases 1 through 8 are complete:
 
 - domain model documented;
 - npm monorepository created;
@@ -16,7 +16,11 @@ The [REST API](PLAN.md#phase-5-backend-api) supports order creation, simulated p
 
 The API starts a background worker that expires unpaid orders after their 10-minute payment window. It checks for overdue orders on startup and waits 5 seconds between scans by default. Set `EXPIRATION_INTERVAL_MS` to a positive integer to adjust the interval.
 
+Successful payment queues a confirmation for background delivery. The simulated provider supports `EMAIL_FAILURE_MODE=success`, `temporary` or `permanent`. The worker polls every 5 seconds by default, configurable with `NOTIFICATION_INTERVAL_MS`. A temporary failure retries up to five attempts with backoff. Delivery status is recorded in the `Notification` table.
+
 Payment and refund endpoints return HTTP 201 for a new operation and HTTP 200 for a replay. To retry a payment request safely after a network error, send the same `Idempotency-Key` and simulated result. A key can contain up to 128 letters, digits or `.`, `_`, `:`, `-` characters. Reusing an attempt's key with a different result returns HTTP 409. To simulate a new attempt after a failure, use a fresh key.
+
+The refund endpoint takes an empty body and refunds the full order. Once refunded, an order rejects new payment attempts. A stored attempt is still retrievable with its original idempotency key.
 
 ## Monorepository structure
 

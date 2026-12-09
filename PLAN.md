@@ -207,7 +207,7 @@ API behavior must include:
 
 ## Phase 6: Payment and expiration
 
-**Status:** Completed. The API starts an [expiration worker](apps/api/src/orders/expiration-worker.ts) that scans overdue orders at startup and after each polling interval.
+**Status:** Completed. The API starts an [expiration worker](apps/api/src/orders/expire-orders.ts) that scans overdue orders at startup and after each polling interval.
 
 ### Payment
 
@@ -232,20 +232,25 @@ The local implementation uses an in-process scheduler with batches of up to 100 
 
 ## Phase 7: Asynchronous confirmation email
 
+**Status:** Completed. The API starts a [notification worker](apps/api/src/notifications/deliver-notifications.ts) that uses the PostgreSQL outbox and a simulated email provider.
+
 - Successful payment creates one durable confirmation task in the payment transaction.
 - The payment endpoint must not wait for email delivery.
 - Email delivery failure must not change payment or order status.
 - Temporary failures must support retry with backoff.
 - Permanent failures must be recorded as failed notifications.
-- The email message should use the immutable order snapshot.
+- The email uses the immutable order snapshot even if the order is later refunded.
+- Workers claim a notification for 60 seconds and recover it after a crash. Temporary failures retry up to five attempts with exponential backoff starting at 30 seconds. An expired claim can be replayed, so a real provider must use the notification ID to deduplicate delivery.
 
 ## Phase 8: Refund
+
+**Status:** Completed. [Full refunds](apps/api/src/orders/refund-order.ts) are simulated as a single transaction and can be replayed safely.
 
 - Full refund is available only for paid orders.
 - Processing is simulated locally.
 - Refund and order status updates must be atomic.
 - A second refund must be rejected or remain idempotent.
-- Partial refunds are not implemented.
+- The endpoint accepts an empty request body. Requests that specify a partial amount return HTTP 400.
 
 ## Phase 9: Frontend
 
