@@ -9,3 +9,6 @@ apps/api/generated/
 *.tsbuildinfo
 test-results/
 playwright-report/
+
+# Assessment brief (not for publication)
+*.pdf

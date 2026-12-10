@@ -3,23 +3,7 @@
 An Orders module for an existing e-commerce system. Customers browse products, apply a coupon, review a server-calculated order, simulate payments, receive an asynchronous confirmation email and request full refunds. Unpaid orders expire after 10 minutes without any browser activity.
 
 - [Domain model](docs/DOMAIN_MODEL.md): entities, statuses, transitions, calculation rules and assumptions.
-- [Implementation plan](PLAN.md): phases, decisions and their status.
-
-## Contents
-
-- [Quick start](#quick-start)
-- [Environment variables](#environment-variables)
-- [Database commands](#database-commands)
-- [Tests](#tests)
-- [Using the application](#using-the-application)
-- [API](#api)
-- [Project structure](#project-structure)
-- [Architecture](#architecture)
-- [Key decisions](#key-decisions)
-- [Assumptions](#assumptions)
-- [Known limitations](#known-limitations)
-- [Production readiness](#production-readiness)
-- [AI-assisted development](#ai-assisted-development)
+- [Implementation plan](docs/PLAN.md): phases, decisions and their status.
 
 ## Quick start
 
@@ -39,16 +23,6 @@ npm run dev
 - API: `http://localhost:3001`
 
 `npm run dev` runs the background workers inside the API process. To run them as a separate process, set `RUN_WORKERS=false` for the API and start `npm run dev:worker -w @fena/api` (or `start:worker` after a build).
-
-```text
-apps/
-  api/       Express, TypeScript, Prisma, background workers
-  web/       React, TypeScript, Vite
-packages/
-  shared/    API types shared by the API and the web application
-docs/        Domain model
-e2e/         Playwright end-to-end tests
-```
 
 ## Environment variables
 
@@ -77,9 +51,11 @@ npm run db:studio     # inspect data, including the Notification outbox
 
 The seed adds missing sample records and preserves existing orders, stock and edits. Reset the Docker volume (`docker compose down -v`) to start from clean stock.
 
-## Tests
+## Tests and checks
 
 ```bash
+npm run lint             # ESLint with type-aware rules
+npm run typecheck        # TypeScript in every package, including tests
 npm test                 # API and web unit tests
 npm run test:e2e:install # once: download Chromium for Playwright
 npm run test:e2e         # end-to-end lifecycle on desktop and mobile viewports
@@ -284,14 +260,10 @@ Before a production launch:
 
 ## AI-assisted development
 
-AI (Claude Code) was used as a pair engineer throughout. It read the assessment and the codebase, proposed plans, implemented changes, ran tests and the application, and checked its own work. Decisions with business impact stayed with me. `PLAN.md` is the shared plan that the AI updated after each phase.
+AI (Claude Code) was used as a pair engineer throughout. It read the assessment and the codebase, proposed plans, implemented changes, ran tests and the application, and checked its own work. Decisions with business impact stayed with me. [`docs/PLAN.md`](docs/PLAN.md) is the shared plan that the AI updated after each phase.
 
 Representative interactions (prompts translated from Russian):
 
 - **Planning before coding.** Prompt: *"Execute phase 9 of the plan."* Before writing the frontend, the AI checked the API and found there was no way to show totals before creating an order. It offered three options: a preview endpoint, treating a created pending order as the preview, or calculating on the client. It recommended the preview endpoint because it keeps pricing rules on the server and does not reserve stock or start the payment timer. I agreed, and the creation logic was split into a shared `prepareOrder` step.
 - **Reviewing against the requirements.** Prompt: *"Regarding refunds, check what the assessment requires. If it doesn't match, fix it right away."* The AI compared section 7.4 of the assessment with the implementation, confirmed the refund rules, and found that the effect of a refund on stock was not documented. It recorded the assumption with its reasoning. It also noticed that the customer's `completedOrdersCount` and `abandonedOrdersCount` were never updated. I asked for that to be implemented.
 - **Validating instead of trusting.** A browser smoke test of the checkout failed once. Instead of rerunning it, the AI found in the Vite log that its own edit to `index.html` had reloaded the page during the test, then confirmed with three clean runs. For new tests it temporarily broke the code under test, for example by skipping the stock-update check, to prove the tests fail. While writing the rollback test it found that a `FOR UPDATE` lock blocked the foreign-key check earlier than intended and switched to `FOR NO KEY UPDATE` to reproduce the real race.
-
-## Public content language
-
-All public documentation, code comments and AI interaction summaries in this repository are written in English.

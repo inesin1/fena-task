@@ -14,22 +14,6 @@ The solution must demonstrate:
 - automated testing;
 - practical setup and architecture documentation.
 
-## Repository language policy
-
-All public documentation and code comments must be written in English.
-
-This includes:
-
-- README and all Markdown files;
-- architecture and domain documentation;
-- code comments and TODOs;
-- API-facing descriptions;
-- setup instructions;
-- test descriptions;
-- commit-level documentation where applicable.
-
-Business-facing identifiers and enum values may remain in English API terms such as `pending`, `paid`, `expired`, `refunded`, `GB`, `IE`, `GBP` and `EUR`.
-
 ## Technology choices
 
 - Backend: Node.js, TypeScript and Express.
@@ -68,7 +52,7 @@ docs/
 - Payment expiration behavior.
 - Known limitations.
 
-See [Domain Model](docs/DOMAIN_MODEL.md).
+See [Domain Model](DOMAIN_MODEL.md).
 
 ### Accepted assumptions
 
@@ -118,7 +102,7 @@ npm run dev
 
 ## Phase 3: Order and inventory model
 
-**Status:** Completed. The database model is implemented in [schema.prisma](apps/api/prisma/schema.prisma).
+**Status:** Completed. The database model is implemented in [schema.prisma](../apps/api/prisma/schema.prisma).
 
 ### Deliverables
 
@@ -154,7 +138,7 @@ Duplicate transitions must be rejected or made idempotent. Each order can have a
 
 ## Phase 4: Order calculation and creation
 
-**Status:** Completed. Calculation and creation logic are implemented in [src/orders/](apps/api/src/orders/).
+**Status:** Completed. Calculation and creation logic are implemented in [src/orders/](../apps/api/src/orders/).
 
 ### Calculation rules
 
@@ -185,7 +169,7 @@ Every operation must roll back on validation or persistence failure.
 
 ## Phase 5: Backend API
 
-**Status:** Completed. [src/http/](apps/api/src/http/) handles HTTP routing and validation. [src/orders/](apps/api/src/orders/) owns transactional order creation, payment and refunds. Payment requests can expire overdue orders. Scheduled expiration and notification delivery are covered in phases 6 and 7.
+**Status:** Completed. [src/http/](../apps/api/src/http/) handles HTTP routing and validation. [src/orders/](../apps/api/src/orders/) owns transactional order creation, payment and refunds. Payment requests can expire overdue orders. Scheduled expiration and notification delivery are covered in phases 6 and 7.
 
 Minimum endpoints:
 
@@ -211,7 +195,7 @@ API behavior must include:
 
 ## Phase 6: Payment and expiration
 
-**Status:** Completed. The API starts an [expiration worker](apps/api/src/orders/expire-orders.ts) that scans overdue orders at startup and after each polling interval.
+**Status:** Completed. The API starts an [expiration worker](../apps/api/src/orders/expire-orders.ts) that scans overdue orders at startup and after each polling interval.
 
 ### Payment
 
@@ -232,11 +216,11 @@ currentTime >= order.expiresAt
 
 Set both order statuses to `expired` atomically, and expire any pending attempt in the same transaction. Preserve failed attempts in the history. Payment and expiration must use conditional writes so concurrent operations yield one transition. The worker must run independently of browser activity.
 
-The local implementation uses an in-process scheduler with batches of up to 100 orders. Scans skip rows locked by another transaction and pick them up on a later pass if they are still eligible.
+The local implementation uses a polling scheduler with batches of up to 100 orders, running in the API process or in a separate worker process. Scans skip rows locked by another transaction and pick them up on a later pass if they are still eligible.
 
 ## Phase 7: Asynchronous confirmation email
 
-**Status:** Completed. The API starts a [notification worker](apps/api/src/notifications/deliver-notifications.ts) that uses the PostgreSQL outbox and a simulated email provider.
+**Status:** Completed. The API starts a [notification worker](../apps/api/src/notifications/deliver-notifications.ts) that uses the PostgreSQL outbox and a simulated email provider.
 
 - Successful payment creates one durable confirmation task in the payment transaction.
 - The payment endpoint must not wait for email delivery.
@@ -248,7 +232,7 @@ The local implementation uses an in-process scheduler with batches of up to 100 
 
 ## Phase 8: Refund
 
-**Status:** Completed. [Full refunds](apps/api/src/orders/refund-order.ts) are simulated as a single transaction and can be replayed safely.
+**Status:** Completed. [Full refunds](../apps/api/src/orders/refund-order.ts) are simulated as a single transaction and can be replayed safely.
 
 - Full refund is available only for paid orders.
 - Processing is simulated locally.
@@ -258,7 +242,7 @@ The local implementation uses an in-process scheduler with batches of up to 100 
 
 ## Phase 9: Frontend
 
-**Status:** Completed. The [web application](apps/web/src/) uses TanStack Query for server state. Totals come from `POST /orders/preview`, which runs the creation validation and calculation without persisting the order.
+**Status:** Completed. The [web application](../apps/web/src/) uses TanStack Query for server state. Totals come from `POST /orders/preview`, which runs the creation validation and calculation without persisting the order.
 
 Implement a responsive single-page experience containing:
 
@@ -317,7 +301,7 @@ Implement a responsive single-page experience containing:
 
 ## Phase 11: Architecture documentation
 
-**Status:** Completed. The [README](README.md) covers setup, configuration, tests, the local and production architecture, decisions, assumptions, limitations, production readiness and AI-assisted development.
+**Status:** Completed. The [README](../README.md) covers setup, configuration, tests, the local and production architecture, decisions, assumptions, limitations, production readiness and AI-assisted development.
 
 The final README must contain:
 
@@ -347,6 +331,17 @@ The production architecture should cover:
 - secrets management;
 - deployment and scaling considerations.
 
+## Phase 12: Review follow-up
+
+**Status:** Completed.
+
+- Expiration returns reserved stock. Each order item records `reservedQuantity`, so backorders return only what they took.
+- The VAT rate is part of the order snapshot, and the UI no longer hardcodes it.
+- The confirmation email is rendered from the snapshot with lines, discount, VAT and total.
+- Workers can run as a separate process (`src/worker.ts`, `RUN_WORKERS=false`).
+- `POST /orders` accepts an `Idempotency-Key`. A failed payment for a paid order returns 409.
+- ESLint with type-aware rules and a `typecheck` script cover every package, including tests.
+
 ## Definition of done
 
 The assessment is complete when:
@@ -362,5 +357,4 @@ The assessment is complete when:
 - order list and details are available and show order and payment statuses;
 - the interface works on mobile and desktop;
 - automated tests cover key scenarios;
-- setup and architecture documentation are clear;
-- all public documentation and comments are in English.
+- setup and architecture documentation are clear.
