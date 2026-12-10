@@ -1,13 +1,6 @@
-import { PrismaPg } from '@prisma/adapter-pg'
-import { PrismaClient } from '../generated/prisma/client.js'
-import '../src/environment.js'
+import { createPrisma } from '../src/runtime.js'
 
-const connectionString = process.env.DATABASE_URL
-if (!connectionString)
-  throw new Error('DATABASE_URL is required to seed the database')
-
-const adapter = new PrismaPg({ connectionString })
-const prisma = new PrismaClient({ adapter })
+const prisma = createPrisma()
 
 async function main() {
   const customers = prisma.customer.createMany({

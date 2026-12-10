@@ -1,3 +1,8 @@
+import type { PrismaClient } from '../generated/prisma/client.js'
+import { SimulatedEmailProvider } from './notifications/confirmation-email.js'
+import { processPendingNotifications } from './notifications/deliver-notifications.js'
+import { expireOverdueOrders } from './orders/index.js'
+
 export function readPollingInterval(name: string) {
   const intervalMs = Number(process.env[name] ?? 5_000)
   if (
@@ -36,4 +41,21 @@ export function startPollingWorker(
     clearTimeout(timer)
     await active
   }
+}
+
+export function startWorkers(prisma: PrismaClient) {
+  const emailProvider = new SimulatedEmailProvider()
+  const stops = [
+    startPollingWorker(
+      'Expiration',
+      readPollingInterval('EXPIRATION_INTERVAL_MS'),
+      () => expireOverdueOrders(prisma),
+    ),
+    startPollingWorker(
+      'Notification',
+      readPollingInterval('NOTIFICATION_INTERVAL_MS'),
+      () => processPendingNotifications(prisma, emailProvider),
+    ),
+  ]
+  return () => Promise.all(stops.map((stop) => stop()))
 }
