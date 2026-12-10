@@ -316,6 +316,8 @@ Implement a responsive single-page experience containing:
 
 ## Phase 11: Architecture documentation
 
+**Status:** Completed. The [README](README.md) covers setup, configuration, tests, the local and production architecture, decisions, assumptions, limitations, production readiness and AI-assisted development.
+
 The final README must contain:
 
 - setup instructions;

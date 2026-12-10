@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   EmailDeliveryError,
   SimulatedEmailProvider,
@@ -31,7 +31,10 @@ describe("confirmation notifications", () => {
   });
 
   it("simulates temporary and permanent delivery failures", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
     await expect(new SimulatedEmailProvider("success").send(snapshot, "delivery")).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("delivery"));
+    log.mockRestore();
     await expect(new SimulatedEmailProvider("temporary").send(snapshot, "delivery")).rejects.toMatchObject({
       temporary: true,
     });

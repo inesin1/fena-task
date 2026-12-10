@@ -48,9 +48,12 @@ export class SimulatedEmailProvider implements ConfirmationEmailProvider {
     }
   }
 
-  async send(_snapshot: ConfirmationEmailSnapshot, _deliveryId: string) {
+  async send(snapshot: ConfirmationEmailSnapshot, deliveryId: string) {
     if (this.failure) {
       throw new EmailDeliveryError(`Simulated ${this.failure} email failure`, this.failure === "temporary");
     }
+    console.info(
+      `Simulated confirmation email ${deliveryId} sent to ${snapshot.customerEmail} for order ${snapshot.orderId}`,
+    );
   }
 }
