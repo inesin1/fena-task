@@ -2,7 +2,7 @@
 
 ## Status
 
-Phases 1 through 9 are complete:
+Phases 1 through 10 are complete:
 
 - domain model documented;
 - npm monorepository created;
@@ -86,7 +86,20 @@ npm run build
 npm test
 ```
 
-To run the PostgreSQL integration tests, apply migrations to a disposable database and run `npm test` with `FENA_TEST_DATABASE_URL` pointing to that database.
+`npm test` runs the API tests (Vitest) and the web tests (Vitest, React Testing Library and jsdom).
+
+The PostgreSQL integration tests are skipped unless `FENA_TEST_DATABASE_URL` is set. To run them, apply migrations to a disposable database and point the variable at it. Each test suite creates its own customer and products and removes them afterwards.
+
+```bash
+FENA_TEST_DATABASE_URL="postgresql://fena:fena@localhost:5432/fena_orders?schema=public" npm test
+```
+
+The end-to-end tests drive the full order lifecycle in Chromium at desktop and mobile sizes. They need a migrated and seeded database. Playwright starts the API and web servers, or reuses servers that are already running.
+
+```bash
+npm run test:e2e:install
+npm run test:e2e
+```
 
 ## Public content language
 

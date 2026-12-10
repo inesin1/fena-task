@@ -8,13 +8,16 @@
   "scripts": {
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @fena/api\" \"npm run dev -w @fena/web\"",
     "build": "npm run build -w @fena/shared && npm run build -w @fena/api && npm run build -w @fena/web",
-    "test": "npm run test -w @fena/api",
+    "test": "npm run test -w @fena/api && npm run test -w @fena/web",
     "db:generate": "npm run db:generate -w @fena/api",
     "db:migrate": "npm run db:migrate -w @fena/api",
     "db:seed": "npm run db:seed -w @fena/api",
-    "db:studio": "npm run db:studio -w @fena/api"
+    "db:studio": "npm run db:studio -w @fena/api",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "concurrently": "^9.2.1"
   }
 }

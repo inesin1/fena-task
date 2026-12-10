@@ -113,6 +113,59 @@ describe("createOrder", () => {
     ]);
   });
 
+  it("should reject an unknown customer email", async () => {
+    const { database, tx } = mockDatabase();
+    tx.customer.findUnique.mockResolvedValueOnce(null);
+
+    await expect(createOrder(database, { email: "nobody@example.com", items: [desk] })).rejects.toMatchObject({
+      code: "UNKNOWN_CUSTOMER",
+    });
+    expect(tx.order.create).not.toHaveBeenCalled();
+  });
+
+  it("should reject a regular item above available stock before writing", async () => {
+    const { database, tx } = mockDatabase();
+
+    await expect(
+      createOrder(database, { email, items: [{ ...desk, quantity: 3 }] }),
+    ).rejects.toMatchObject({ code: "INSUFFICIENT_STOCK" });
+    expect(tx.order.create).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it("should reject a coupon that does not belong to the customer", async () => {
+    const { database, tx } = mockDatabase();
+    tx.discountCoupon.findUnique.mockResolvedValueOnce(null);
+
+    await expect(
+      createOrder(database, { email, items: [desk], couponCode: "ALL15" }),
+    ).rejects.toMatchObject({ code: "INVALID_COUPON" });
+    expect(tx.discountCoupon.findUnique).toHaveBeenCalledWith({
+      where: { customerId_code: { customerId: "customer-1", code: "ALL15" } },
+    });
+  });
+
+  it("should allocate no discount or VAT to a zero-price item", async () => {
+    const { database, tx } = mockDatabase();
+    tx.product.findMany.mockResolvedValueOnce([
+      { id: "desk", name: "Desk", category: "furniture", gbpMinor: 5, inStock: 2, allowSellingWhenOutOfStock: false },
+      { id: "camera", name: "Free sample", category: "furniture", gbpMinor: 0, inStock: 1, allowSellingWhenOutOfStock: false },
+    ]);
+
+    await createOrder(database, { email, items: [desk, camera], couponCode: "FURNITURE10" });
+
+    expect(tx.order.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        items: {
+          create: [
+            expect.objectContaining({ productId: "desk", lineDiscountMinor: 1, lineVatMinor: 1, lineTotalMinor: 5 }),
+            expect.objectContaining({ productId: "camera", lineDiscountMinor: 0, lineVatMinor: 0, lineTotalMinor: 0 }),
+          ],
+        },
+      }),
+    }));
+  });
+
   it("rejects a category coupon when no item matches", async () => {
     const { database, tx } = mockDatabase();
 

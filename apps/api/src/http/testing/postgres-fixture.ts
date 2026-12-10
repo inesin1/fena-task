@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe } from "vitest";
-import { PrismaClient } from "../../../generated/prisma/client.js";
+import { PrismaClient, type Prisma } from "../../../generated/prisma/client.js";
 import { createApp } from "../app.js";
 
 const databaseUrl = process.env.FENA_TEST_DATABASE_URL;
@@ -14,6 +14,7 @@ export function postgresFixture(name: string, run: (context: {
   get: (path: string) => Promise<Response>;
   post: (path: string, body?: object, key?: string) => Promise<Response>;
   createOrder: () => Promise<string>;
+  createProduct: (data: Partial<Prisma.ProductCreateInput>) => Promise<string>;
   getCustomerCounts: () => Promise<{ completedOrdersCount: number; abandonedOrdersCount: number }>;
   customerEmail: string;
   productId: string;
@@ -22,6 +23,7 @@ export function postgresFixture(name: string, run: (context: {
     const customerId = randomUUID();
     const productId = randomUUID();
     const customerEmail = `${customerId}@example.test`;
+    const productIds = [productId];
     let prisma: PrismaClient;
     let server: Server | undefined;
     let baseUrl: string;
@@ -47,7 +49,7 @@ export function postgresFixture(name: string, run: (context: {
           prisma.refund.deleteMany({ where: { order: { customerId } } }),
           prisma.order.deleteMany({ where: { customerId } }),
           prisma.customer.deleteMany({ where: { id: customerId } }),
-          prisma.product.deleteMany({ where: { id: productId } }),
+          prisma.product.deleteMany({ where: { id: { in: productIds } } }),
         ]);
       } finally {
         await prisma.$disconnect();
@@ -66,11 +68,21 @@ export function postgresFixture(name: string, run: (context: {
       return (await response.json() as { id: string }).id;
     };
 
+    const createProduct = async (data: Partial<Prisma.ProductCreateInput>) => {
+      const id = randomUUID();
+      productIds.push(id);
+      await prisma.product.create({
+        data: { id, name: "Extra product", shortDescription: "Test item", inStock: 10, gbpMinor: 500, ...data },
+      });
+      return id;
+    };
+
     run({
       getPrisma: () => prisma,
       get: (path) => fetch(`${baseUrl}${path}`),
       post,
       createOrder,
+      createProduct,
       getCustomerCounts: () => prisma.customer.findUniqueOrThrow({
         where: { id: customerId },
         select: { completedOrdersCount: true, abandonedOrdersCount: true },

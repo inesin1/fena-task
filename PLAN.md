@@ -272,6 +272,8 @@ Implement a responsive single-page experience containing:
 
 ## Phase 10: Automated tests
 
+**Status:** Completed. Payment and refund state rules, including duplicate payments, invalid refund states and duplicate refunds, are tested against PostgreSQL with concurrent requests rather than with mocks, because their guarantees depend on row locks and conditional writes. Web tests use React Testing Library with a mocked `fetch`. The Playwright suite runs the lifecycle at desktop and mobile viewports.
+
 ### Backend unit tests
 
 - unknown customer email;
