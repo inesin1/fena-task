@@ -7,7 +7,7 @@ import { ErrorMessage, StatusBadge } from "./ui";
 const limit = 10;
 
 interface OrderListProps {
-  customerEmail?: string;
+  customerEmail: string;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }
@@ -25,10 +25,9 @@ export function OrderList({ customerEmail, selectedId, onSelect }: OrderListProp
   return (
     <section className="panel" aria-labelledby="orders-title">
       <div className="panel-header">
-        <h2 id="orders-title">{customerEmail ? "Customer orders" : "All orders"}</h2>
+        <h2 id="orders-title">Order history</h2>
         {orders.isFetching && <span className="muted">Refreshing…</span>}
       </div>
-      {customerEmail && <p className="hint">{customerEmail}</p>}
       {orders.isPending && <p className="hint">Loading orders…</p>}
       <ErrorMessage error={orders.error} />
       {orders.data && !orders.data.total && <p className="hint">No orders yet.</p>}
@@ -44,9 +43,7 @@ export function OrderList({ customerEmail, selectedId, onSelect }: OrderListProp
             >
               <span className="order-row-main">
                 <strong>{formatMoney(order.totalMinor, order.currency)}</strong>
-                <span className="muted">
-                  {formatDate(order.createdAt)} · {order.customerEmail}
-                </span>
+                <span className="muted">{formatDate(order.createdAt)}</span>
               </span>
               <span className="order-row-badges">
                 <StatusBadge value={order.status} />

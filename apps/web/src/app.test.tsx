@@ -93,62 +93,131 @@ function buildOrder(overrides: Partial<OrderDetailsData> = {}): OrderDetailsData
 const emptyOrderList = { items: [], total: 0, page: 1, limit: 10, pages: 0 };
 
 describe("checkout", () => {
-  function checkoutHandlers(preview: Handler) {
+  const furnitureCoupon = { code: "FURNITURE10", discountPercentage: 10, category: "furniture" };
+  const orderWithoutCoupon = buildOrder({
+    couponCode: null,
+    couponPercentage: null,
+    discountMinor: 0,
+    vatMinor: 5200,
+    totalMinor: 31198,
+  });
+
+  function checkoutHandlers({ coupon, preview }: { coupon: Handler; preview: Handler }) {
     return new Map<string, Handler>([
       ["GET /products", () => ({ body: [buildProduct()] })],
       ["GET /customers", () => ({ body: customer })],
       ["GET /orders", () => ({ body: emptyOrderList })],
+      ["POST /coupons/validate", coupon],
       ["POST /orders/preview", preview],
       ["POST /orders", () => ({ status: 201, body: buildOrder() })],
       ["GET /orders/order-1", () => ({ body: buildOrder() })],
     ]);
   }
 
-  async function fillCheckout(coupon: string) {
+  function requestBodies(fetchMock: ReturnType<typeof mockApi>, pathname: string) {
+    return fetchMock.mock.calls
+      .filter(([url, init]) => init?.method === "POST" && new URL(url).pathname === pathname)
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  }
+
+  async function signIn() {
     const user = userEvent.setup();
     renderWithQueryClient(<App />);
     await user.type(screen.getByLabelText("Customer email"), customer.email);
-    await screen.findByText(/Alice Morgan/);
-    await user.type(screen.getByLabelText("Coupon code"), coupon);
-    await user.click(screen.getByRole("button", { name: "Increase Oak Dining Chair" }));
-    await user.click(screen.getByRole("button", { name: "Increase Oak Dining Chair" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByText("Alice Morgan");
     return user;
   }
 
-  it("should show server-calculated totals and create the previewed order", async () => {
-    const order = buildOrder();
-    const fetchMock = mockApi(checkoutHandlers(() => ({ body: order })));
+  async function addChairs(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Increase Oak Dining Chair" }));
+    await user.click(screen.getByRole("button", { name: "Increase Oak Dining Chair" }));
+  }
 
-    const user = await fillCheckout("FURNITURE10");
+  it("should apply a validated coupon and create the previewed order", async () => {
+    const fetchMock = mockApi(checkoutHandlers({
+      coupon: () => ({ body: furnitureCoupon }),
+      preview: () => ({ body: buildOrder() }),
+    }));
+    const user = await signIn();
+
+    await user.type(screen.getByLabelText("Coupon code"), "FURNITURE10");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText(/10% off furniture items/)).toBeInTheDocument();
+    await addChairs(user);
     const total = await screen.findByText("£280.78", {}, { timeout: 2000 });
     const preview = within(total.closest("dl") as HTMLElement);
     expect(preview.getByText("£259.98")).toBeInTheDocument();
     expect(preview.getByText("−£26.00")).toBeInTheDocument();
     expect(preview.getByText("£46.80")).toBeInTheDocument();
-
     await user.click(screen.getByRole("button", { name: "Create order" }));
 
     expect(await screen.findByRole("heading", { name: "Order details" })).toBeInTheDocument();
-    const createCall = fetchMock.mock.calls.find(
-      ([url, init]) => init?.method === "POST" && new URL(url).pathname === "/orders",
-    );
-    expect(JSON.parse(String(createCall?.[1]?.body))).toEqual({
+    expect(requestBodies(fetchMock, "/coupons/validate")).toEqual([
+      { email: customer.email, code: "FURNITURE10" },
+    ]);
+    expect(requestBodies(fetchMock, "/orders")).toEqual([{
       email: customer.email,
       items: [{ productId: "product-chair", quantity: 2 }],
       couponCode: "FURNITURE10",
-    });
+    }]);
   });
 
-  it("should show a coupon error and block order creation", async () => {
-    mockApi(checkoutHandlers(() => ({
-      status: 409,
-      body: { error: { code: "INVALID_COUPON", message: "Invalid coupon: EXPIRED5" } },
-    })));
+  it("should keep the checkout hidden for an unknown customer email", async () => {
+    mockApi(new Map<string, Handler>([
+      ["GET /customers", () => ({
+        status: 404,
+        body: { error: { code: "UNKNOWN_CUSTOMER", message: "Customer not found" } },
+      })],
+    ]));
+    const user = userEvent.setup();
+    renderWithQueryClient(<App />);
 
-    await fillCheckout("EXPIRED5");
+    await user.type(screen.getByLabelText("Customer email"), "nobody@example.com");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(await screen.findByRole("alert", {}, { timeout: 2000 })).toHaveTextContent("Invalid coupon: EXPIRED5");
-    expect(screen.getByRole("button", { name: "Create order" })).toBeDisabled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Customer not found");
+    expect(screen.queryByRole("heading", { name: "New order" })).not.toBeInTheDocument();
+  });
+
+  it("should reject an invalid coupon without blocking the order", async () => {
+    const fetchMock = mockApi(checkoutHandlers({
+      coupon: () => ({
+        status: 409,
+        body: { error: { code: "INVALID_COUPON", message: "Invalid coupon: EXPIRED5" } },
+      }),
+      preview: () => ({ body: orderWithoutCoupon }),
+    }));
+    const user = await signIn();
+
+    await user.type(screen.getByLabelText("Coupon code"), "EXPIRED5");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await addChairs(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid coupon: EXPIRED5");
+    expect(await screen.findByText("£311.98", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create order" })).toBeEnabled();
+    expect(requestBodies(fetchMock, "/orders/preview").at(-1)).not.toHaveProperty("couponCode");
+  });
+
+  it("should hold a category coupon until the cart has a matching item", async () => {
+    const fetchMock = mockApi(checkoutHandlers({
+      coupon: () => ({ body: { ...furnitureCoupon, code: "TECH20", category: "electronics" } }),
+      preview: () => ({ body: orderWithoutCoupon }),
+    }));
+    const user = await signIn();
+
+    await user.type(screen.getByLabelText("Coupon code"), "TECH20");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await addChairs(user);
+
+    expect(await screen.findByText("Applies only to electronics items. Add one to use it."))
+      .toBeInTheDocument();
+    expect(await screen.findByText("£311.98", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(requestBodies(fetchMock, "/orders/preview").at(-1)).not.toHaveProperty("couponCode");
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByLabelText("Coupon code")).toHaveValue("");
   });
 });
 

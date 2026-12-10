@@ -17,9 +17,9 @@ function useCountdown(expiresAt: string | undefined, active: boolean) {
 
 export function OrderDetails({ orderId, onClose }: { orderId: string; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const panel = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    dialog.current?.showModal();
   }, []);
   const order = useQuery({
     queryKey: ["order", orderId],
@@ -53,138 +53,146 @@ export function OrderDetails({ orderId, onClose }: { orderId: string; onClose: (
   const lastPayment = pay.data?.payment;
 
   return (
-    <section ref={panel} className="panel" aria-labelledby="details-title">
-      <div className="panel-header">
-        <h2 id="details-title">Order details</h2>
-        <button type="button" className="button button-ghost" onClick={onClose}>
-          Close
-        </button>
-      </div>
+    <dialog
+      ref={dialog}
+      className="modal"
+      aria-labelledby="details-title"
+      onClose={onClose}
+      onClick={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className="panel">
+        <div className="panel-header">
+          <h2 id="details-title">Order details</h2>
+          <button type="button" className="button button-ghost" onClick={onClose}>
+            Close
+          </button>
+        </div>
 
-      {order.isPending && <p className="hint">Loading order…</p>}
-      {order.error instanceof ApiRequestError && order.error.status === 404 ? (
-        <p className="alert alert-error" role="alert">Order not found.</p>
-      ) : (
-        <ErrorMessage error={order.error} />
-      )}
+        {order.isPending && <p className="hint">Loading order…</p>}
+        {order.error instanceof ApiRequestError && order.error.status === 404 ? (
+          <p className="alert alert-error" role="alert">Order not found.</p>
+        ) : (
+          <ErrorMessage error={order.error} />
+        )}
 
-      {data && (
-        <>
-          <p className="order-id muted">#{data.id}</p>
-          <div className="order-row-badges">
-            <StatusBadge label="order" value={data.status} />
-            <StatusBadge label="payment" value={data.paymentStatus} />
-          </div>
+        {data && (
+          <>
+            <p className="order-id muted">#{data.id}</p>
+            <div className="order-row-badges">
+              <StatusBadge label="order" value={data.status} />
+              <StatusBadge label="payment" value={data.paymentStatus} />
+            </div>
 
-          <dl className="facts">
-            <dt>Customer</dt>
-            <dd>{data.customerEmail}</dd>
-            <dt>Created</dt>
-            <dd>{formatDate(data.createdAt)}</dd>
-            {isPending && (
-              <>
-                <dt>Expires in</dt>
-                <dd>
-                  {secondsLeft > 0
-                    ? `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`
-                    : "Expiring…"}
-                </dd>
-              </>
-            )}
-            {data.paidAt && (
-              <>
-                <dt>Paid</dt>
-                <dd>{formatDate(data.paidAt)}</dd>
-              </>
-            )}
-            {data.refundedAt && (
-              <>
-                <dt>Refunded</dt>
-                <dd>{formatDate(data.refundedAt)}</dd>
-              </>
-            )}
-          </dl>
+            <dl className="facts">
+              <dt>Customer</dt>
+              <dd>{data.customerEmail}</dd>
+              <dt>Created</dt>
+              <dd>{formatDate(data.createdAt)}</dd>
+              {isPending && (
+                <>
+                  <dt>Expires in</dt>
+                  <dd>
+                    {secondsLeft > 0
+                      ? `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`
+                      : "Expiring…"}
+                  </dd>
+                </>
+              )}
+              {data.paidAt && (
+                <>
+                  <dt>Paid</dt>
+                  <dd>{formatDate(data.paidAt)}</dd>
+                </>
+              )}
+              {data.refundedAt && (
+                <>
+                  <dt>Refunded</dt>
+                  <dd>{formatDate(data.refundedAt)}</dd>
+                </>
+              )}
+            </dl>
 
-          <h3>Items</h3>
-          <OrderLines order={data} />
-          <TotalsTable order={data} />
+            <h3>Items</h3>
+            <OrderLines order={data} />
+            <TotalsTable order={data} />
 
-          <div className="actions" aria-live="polite">
-            {canPay && (
-              <>
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={busy}
-                  onClick={() => pay.mutate({ result: "success", key: crypto.randomUUID() })}
-                >
-                  Simulate successful payment
-                </button>
+            <div className="actions" aria-live="polite">
+              {canPay && (
+                <>
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    disabled={busy}
+                    onClick={() => pay.mutate({ result: "success", key: crypto.randomUUID() })}
+                  >
+                    Simulate successful payment
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-danger"
+                    disabled={busy}
+                    onClick={() => pay.mutate({ result: "failure", key: crypto.randomUUID() })}
+                  >
+                    Simulate failed payment
+                  </button>
+                </>
+              )}
+              {data.status === "paid" && (
                 <button
                   type="button"
                   className="button button-danger"
                   disabled={busy}
-                  onClick={() => pay.mutate({ result: "failure", key: crypto.randomUUID() })}
+                  onClick={() => refund.mutate()}
                 >
-                  Simulate failed payment
+                  {refund.isPending ? "Refunding…" : "Refund in full"}
                 </button>
+              )}
+              {pay.isPending && <span className="muted">Processing payment…</span>}
+            </div>
+            {lastPayment?.status === "failed" && isPending && (
+              <p className="alert alert-warning">
+                Payment attempt {lastPayment.attemptNumber} failed. The order stays pending and can be
+                paid again before it expires.
+              </p>
+            )}
+            <ErrorMessage error={pay.error ?? refund.error} />
+
+            {data.payments.length > 0 && (
+              <>
+                <h3>Payment attempts</h3>
+                <ul className="history">
+                  {data.payments.map((payment) => (
+                    <li key={payment.id}>
+                      <span>Attempt {payment.attemptNumber}</span>
+                      <span className="muted">
+                        {payment.completedAt ? formatDate(payment.completedAt) : "—"}
+                      </span>
+                      <StatusBadge value={payment.status} />
+                    </li>
+                  ))}
+                </ul>
               </>
             )}
-            {data.status === "paid" && (
-              <button
-                type="button"
-                className="button button-danger"
-                disabled={busy}
-                onClick={() => refund.mutate()}
-              >
-                {refund.isPending ? "Refunding…" : "Refund in full"}
-              </button>
+
+            {data.refunds.length > 0 && (
+              <>
+                <h3>Refund</h3>
+                <ul className="history">
+                  {data.refunds.map((item) => (
+                    <li key={item.id}>
+                      <span>Full refund</span>
+                      <span className="muted">
+                        {item.completedAt ? formatDate(item.completedAt) : "—"}
+                      </span>
+                      <StatusBadge value={item.status} />
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
-            {pay.isPending && <span className="muted">Processing payment…</span>}
-          </div>
-          {lastPayment?.status === "failed" && isPending && (
-            <p className="alert alert-warning">
-              Payment attempt {lastPayment.attemptNumber} failed. The order stays pending and can be
-              paid again before it expires.
-            </p>
-          )}
-          <ErrorMessage error={pay.error ?? refund.error} />
-
-          {data.payments.length > 0 && (
-            <>
-              <h3>Payment attempts</h3>
-              <ul className="history">
-                {data.payments.map((payment) => (
-                  <li key={payment.id}>
-                    <span>Attempt {payment.attemptNumber}</span>
-                    <span className="muted">
-                      {payment.completedAt ? formatDate(payment.completedAt) : "—"}
-                    </span>
-                    <StatusBadge value={payment.status} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          {data.refunds.length > 0 && (
-            <>
-              <h3>Refund</h3>
-              <ul className="history">
-                {data.refunds.map((item) => (
-                  <li key={item.id}>
-                    <span>Full refund</span>
-                    <span className="muted">
-                      {item.completedAt ? formatDate(item.completedAt) : "—"}
-                    </span>
-                    <StatusBadge value={item.status} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </>
-      )}
-    </section>
+          </>
+        )}
+      </div>
+    </dialog>
   );
 }

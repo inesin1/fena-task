@@ -92,8 +92,8 @@ End-to-end tests need a migrated and seeded database. Playwright starts the API 
 | Layer | Tool | What it covers |
 |---|---|---|
 | Unit | Vitest | Discount and VAT rounding, line allocation, GB and IE VAT, coupon eligibility, quantity and stock validation, retry delays. |
-| Integration | Vitest + PostgreSQL | Concurrent payments and refunds, oversell prevention, rollback after a failed stock update, backorders, expiration, email retries and failures, immutable snapshots, customer counters. |
-| UI | React Testing Library | Checkout preview and order creation, coupon errors, actions available for each order status. |
+| Integration | Vitest + PostgreSQL | Concurrent payments and refunds, coupon ownership and expiry, oversell prevention, rollback after a failed stock update, backorders, expiration, email retries and failures, immutable snapshots, customer counters. |
+| UI | React Testing Library | Checkout preview and order creation, coupon apply, rejection and category hold, actions available for each order status. |
 | End-to-end | Playwright | Create, review totals, pay and refund an order on desktop and mobile. |
 
 State transitions are tested against PostgreSQL rather than mocks because their guarantees come from row locks and conditional writes.
@@ -107,8 +107,8 @@ State transitions are tested against PostgreSQL rather than mocks because their 
 
 The 27-inch Monitor allows backorders. The other products have limited stock.
 
-1. Enter a customer email. Prices switch to the customer's currency.
-2. Add products and an optional coupon. The preview shows the subtotal, discount, VAT and total calculated by the API.
+1. Enter a customer email and continue. Checkout and order history open for that customer, with prices in the customer's currency.
+2. Add products and optionally apply a coupon. The coupon is checked on its own, so an invalid code does not block the order. A category coupon only counts once the cart has a matching item. The preview shows the subtotal, discount, VAT and total calculated by the API.
 3. Create the order. It stays `pending` for 10 minutes.
 4. Simulate a failed payment (the order stays pending) or a successful one (the order becomes `paid` and a confirmation email is queued).
 5. Refund a paid order in full.
@@ -122,6 +122,7 @@ The API log prints each simulated confirmation email. Set `EMAIL_FAILURE_MODE=te
 | `GET` | `/health` | Liveness check. |
 | `GET` | `/products` | Product catalog. |
 | `GET` | `/customers?email=` | Customer lookup. |
+| `POST` | `/coupons/validate` | Check that a coupon belongs to the customer and is active. Returns its percentage and category. |
 | `POST` | `/orders/preview` | Validate and calculate an order without saving it. |
 | `POST` | `/orders` | Create an order, reserve stock and start the 10-minute payment window. |
 | `GET` | `/orders?page=&limit=&customerEmail=&status=&paymentStatus=` | Paginated order list. |
@@ -226,7 +227,7 @@ The full list is in the [domain model](docs/DOMAIN_MODEL.md#assumptions). The ma
 
 - VAT is 20% in GB and 23% in IE. Prices exclude VAT.
 - An order uses the customer's delivery country and currency.
-- A coupon belongs to one customer and must not be expired. A category coupon discounts only matching items and needs at least one of them in the order.
+- A coupon belongs to one customer and must not be expired. A category coupon discounts only matching items and needs at least one of them in the order. Unknown, foreign and expired codes return the same error, so other customers' codes cannot be probed.
 - Products that allow backorders consume available stock first and never push stock below zero.
 - An order expires 10 minutes after creation. Failed attempts can be retried until then.
 - Only full refunds of paid orders are supported. A refund does not restore stock.

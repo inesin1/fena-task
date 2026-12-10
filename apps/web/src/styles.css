@@ -64,7 +64,38 @@ input {
 }
 
 .app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
+}
+
+.customer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.customer-bar > span {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.sign-in {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.sign-in-submit {
+  margin-top: 20px;
 }
 
 .app-header h1 {
@@ -93,9 +124,23 @@ input {
   }
 }
 
-.stack {
-  display: grid;
-  gap: 16px;
+.modal {
+  width: min(680px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  overflow: auto;
+}
+
+.modal::backdrop {
+  background: rgb(15 23 42 / 50%);
+}
+
+body:has(.modal[open]) {
+  overflow: hidden;
 }
 
 .panel {
@@ -132,7 +177,8 @@ input {
   margin-top: 20px;
 }
 
-.field label {
+.field label,
+.field-label {
   display: block;
   margin-bottom: 6px;
   font-size: 14px;
@@ -144,6 +190,27 @@ input {
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+
+.coupon-form {
+  display: flex;
+  gap: 8px;
+}
+
+.coupon-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.coupon-applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--neutral-soft);
 }
 
 input:focus-visible,
