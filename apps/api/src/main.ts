@@ -1,7 +1,7 @@
 import "./environment.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client.js";
-import { createApp } from "./api/app.js";
+import { createApp } from "./http/app.js";
 import { SimulatedEmailProvider } from "./notifications/confirmation-email.js";
 import { processPendingNotifications } from "./notifications/deliver-notifications.js";
 import { expireOverdueOrders } from "./orders/index.js";

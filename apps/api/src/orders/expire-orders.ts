@@ -13,7 +13,7 @@ export async function expirePendingOrders(tx: Prisma.TransactionClient, ids: str
       expiresAt: { lte: now },
     },
     data: { status: "expired", paymentStatus: "expired", updatedAt: now },
-    select: { id: true },
+    select: { id: true, customerId: true },
   });
   if (expired.length === 0) return 0;
 
@@ -21,6 +21,19 @@ export async function expirePendingOrders(tx: Prisma.TransactionClient, ids: str
     where: { orderId: { in: expired.map(({ id }) => id) }, status: "pending" },
     data: { status: "expired", completedAt: now, updatedAt: now },
   });
+
+  const abandoned = new Map<string, number>();
+  for (const { customerId } of expired) {
+    abandoned.set(customerId, (abandoned.get(customerId) ?? 0) + 1);
+  }
+  // Lock customers in the same order across concurrent sweeps.
+  const byCustomerId = [...abandoned].sort(([left], [right]) => (left < right ? -1 : 1));
+  for (const [customerId, count] of byCustomerId) {
+    await tx.customer.update({
+      where: { id: customerId },
+      data: { abandonedOrdersCount: { increment: count } },
+    });
+  }
   return expired.length;
 }
 

@@ -14,6 +14,7 @@ export function postgresFixture(name: string, run: (context: {
   get: (path: string) => Promise<Response>;
   post: (path: string, body?: object, key?: string) => Promise<Response>;
   createOrder: () => Promise<string>;
+  getCustomerCounts: () => Promise<{ completedOrdersCount: number; abandonedOrdersCount: number }>;
   customerEmail: string;
   productId: string;
 }) => void) {
@@ -70,6 +71,10 @@ export function postgresFixture(name: string, run: (context: {
       get: (path) => fetch(`${baseUrl}${path}`),
       post,
       createOrder,
+      getCustomerCounts: () => prisma.customer.findUniqueOrThrow({
+        where: { id: customerId },
+        select: { completedOrdersCount: true, abandonedOrdersCount: true },
+      }),
       customerEmail,
       productId,
     });

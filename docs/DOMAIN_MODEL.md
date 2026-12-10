@@ -30,6 +30,14 @@ Customer registration, authentication, customer management and product managemen
 
 A customer is found by email. Unknown email addresses cannot create an order.
 
+The Orders module maintains the order counters in the same transaction as the order transition:
+
+- a successful payment increments `completedOrdersCount`;
+- expiration increments `abandonedOrdersCount`;
+- a refund decrements `completedOrdersCount`, because a refunded order is no longer a completed purchase. Otherwise a pay-and-refund cycle could inflate the counter.
+
+Seeded values represent order history before the Orders module.
+
 ### DiscountCoupon
 
 - `code: string`
@@ -180,6 +188,7 @@ Refund is available only for a paid order.
 - Products with `allowSellingWhenOutOfStock: true` consume available stock and may be sold beyond it. Stock stays at zero for the unfulfilled quantity.
 - Stock is updated atomically with order creation. Transactions update products in product ID order.
 - Failed or expired payments do not restore stock in the simplified local implementation.
+- A refund does not restore stock. A refund returns money, not goods: without a fulfilment and returns flow, the system cannot know whether items were shipped or came back in sellable condition. Backorder lines also do not record how much was taken from stock, so adding the full quantity back could create stock that never existed. Restocking belongs to a future returns flow.
 - Stock restoration behavior must be documented before adding it to a production implementation.
 
 ## Payment expiration
@@ -211,7 +220,7 @@ After successful payment:
 3. Supported delivery countries are GB and IE.
 4. GB orders use GBP and IE orders use EUR.
 5. Coupons apply only to their assigned customer.
-6. Partial refunds are unsupported.
+6. Partial refunds are unsupported. A full refund does not restore stock.
 7. The source PDF does not provide concrete seed customers or products.
 8. Product and stock changes do not modify existing order snapshots.
 9. Authentication is outside the assessment scope.
@@ -222,7 +231,7 @@ After successful payment:
 - Email delivery is simulated.
 - Payment processing is simulated.
 - Customer authentication is absent.
-- Stock is not restored after failed or expired payments in the local model.
+- Stock is not restored after failed or expired payments or refunds in the local model.
 - No delivery charge is calculated.
 - No payment ledger or accounting settlement is modeled.
 - No partial refund or exchange flow exists.

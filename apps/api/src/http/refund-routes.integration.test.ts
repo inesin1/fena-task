@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { postgresFixture } from "./testing/postgres-fixture.js";
 
-postgresFixture("refund routes with PostgreSQL", ({ getPrisma, get, post, createOrder, customerEmail }) => {
+postgresFixture("refund routes with PostgreSQL", ({ getPrisma, get, post, createOrder, customerEmail, getCustomerCounts }) => {
   it("rejects unpaid and partial refunds", async () => {
     const orderId = await createOrder();
     const path = `/orders/${orderId}/refunds`;
@@ -20,6 +20,7 @@ postgresFixture("refund routes with PostgreSQL", ({ getPrisma, get, post, create
     const orderId = await createOrder();
     const pay = (key?: string) => post(`/orders/${orderId}/payments`, { simulatedResult: "success" }, key);
     expect((await pay("original-payment")).status).toBe(201);
+    const paid = await getCustomerCounts();
 
     const refund = () => post(`/orders/${orderId}/refunds`);
     const responses = await Promise.all([refund(), refund(), refund()]);
@@ -28,6 +29,10 @@ postgresFixture("refund routes with PostgreSQL", ({ getPrisma, get, post, create
     await expect(prisma.order.findUniqueOrThrow({ where: { id: orderId } })).resolves.toMatchObject({
       status: "refunded",
       paymentStatus: "succeeded",
+    });
+    await expect(getCustomerCounts()).resolves.toEqual({
+      ...paid,
+      completedOrdersCount: paid.completedOrdersCount - 1,
     });
 
     expect((await pay()).status).toBe(409);

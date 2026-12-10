@@ -65,10 +65,10 @@ describe("backend API", () => {
     });
   });
 
-  it("rejects invalid order schema", async () => {
+  it.each(["/orders", "/orders/preview"])("rejects invalid order schema at %s", async (path) => {
     const baseUrl = await startApi(mockDatabase());
 
-    const response = await fetch(`${baseUrl}/orders`, {
+    const response = await fetch(`${baseUrl}${path}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@example.com", items: [] }),

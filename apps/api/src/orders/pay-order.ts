@@ -68,6 +68,10 @@ export async function payOrder(
       data: { status: "paid", paymentStatus: "succeeded", paidAt: now },
       include: { items: true },
     });
+    await tx.customer.update({
+      where: { id: order.customerId },
+      data: { completedOrdersCount: { increment: 1 } },
+    });
     await tx.notification.create({ data: { orderId: id } });
     return { payment, order: paidOrder, idempotent: false };
   });

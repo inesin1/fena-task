@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client.js";
-import { createOrder } from "./index.js";
+import { createOrder, previewOrder } from "./index.js";
 
 const email = "alice@example.com";
 const desk = { productId: "desk", quantity: 1 };
@@ -141,5 +141,47 @@ describe("createOrder", () => {
         items: [{ productId: "camera", quantity: 2147483647 }],
       }),
     ).rejects.toMatchObject({ code: "ORDER_AMOUNT_TOO_LARGE" });
+  });
+});
+
+describe("previewOrder", () => {
+  it("should calculate the order snapshot without writing to the database", async () => {
+    const { tx, $transaction } = mockDatabase();
+    const database = tx as unknown as PrismaClient;
+
+    const preview = await previewOrder(database, {
+      email,
+      items: [desk, camera, desk],
+      couponCode: "FURNITURE10",
+    });
+
+    expect(preview).toMatchObject({
+      customerEmail: email,
+      currency: "GBP",
+      subtotalMinor: 20,
+      discountMinor: 1,
+      vatMinor: 4,
+      totalMinor: 23,
+      couponCode: "FURNITURE10",
+      items: [
+        expect.objectContaining({ productId: "desk", quantity: 2, lineTotalMinor: 11 }),
+        expect.objectContaining({ productId: "camera", quantity: 1, lineTotalMinor: 12 }),
+      ],
+    });
+    expect(preview).not.toHaveProperty("customerId");
+    expect($transaction).not.toHaveBeenCalled();
+    expect(tx.order.create).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it("should reject an expired coupon", async () => {
+    const { tx } = mockDatabase();
+    tx.discountCoupon.findUnique.mockResolvedValueOnce({
+      code: "EXPIRED5", expired: true, category: null, discountPercentage: 5,
+    });
+
+    await expect(
+      previewOrder(tx as unknown as PrismaClient, { email, items: [desk], couponCode: "EXPIRED5" }),
+    ).rejects.toMatchObject({ code: "INVALID_COUPON" });
   });
 });

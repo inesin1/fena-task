@@ -2,7 +2,7 @@
 
 ## Status
 
-Phases 1 through 8 are complete:
+Phases 1 through 9 are complete:
 
 - domain model documented;
 - npm monorepository created;
@@ -12,7 +12,7 @@ Phases 1 through 8 are complete:
 - Prisma and PostgreSQL foundation created;
 - Docker Compose configuration created.
 
-The [REST API](PLAN.md#phase-5-backend-api) supports order creation, simulated payments and full refunds. Routes and request validation live in `apps/api/src/api`. Transactional order operations live in `apps/api/src/orders`.
+The [REST API](PLAN.md#phase-5-backend-api) supports order creation, simulated payments and full refunds. Routes and request validation live in `apps/api/src/http`. Transactional order operations live in `apps/api/src/orders`.
 
 The API starts a background worker that expires unpaid orders after their 10-minute payment window. It checks for overdue orders on startup and waits 5 seconds between scans by default. Set `EXPIRATION_INTERVAL_MS` to a positive integer to adjust the interval.
 
@@ -21,6 +21,10 @@ Successful payment queues a confirmation for background delivery. The simulated 
 Payment and refund endpoints return HTTP 201 for a new operation and HTTP 200 for a replay. To retry a payment request safely after a network error, send the same `Idempotency-Key` and simulated result. A key can contain up to 128 letters, digits or `.`, `_`, `:`, `-` characters. Reusing an attempt's key with a different result returns HTTP 409. To simulate a new attempt after a failure, use a fresh key.
 
 The refund endpoint takes an empty body and refunds the full order. Once refunded, an order rejects new payment attempts. A stored attempt is still retrievable with its original idempotency key.
+
+`POST /orders/preview` accepts the same body as `POST /orders` and returns the calculated snapshot without creating an order, reserving stock or starting the payment window. It applies the same customer, product, stock and coupon validation, so the totals match the order that would be created.
+
+The [web application](apps/web/src) is a single page with a product catalog, customer email and coupon inputs, a live order preview, an order list and order details. Order details show the order and payment status, a countdown to expiration and the available payment and refund actions. Pending orders are polled, so expiration by the background worker appears without a reload. The UI uses TanStack Query for server state. Set `VITE_API_URL` in the root `.env` to point it at a different API.
 
 ## Monorepository structure
 

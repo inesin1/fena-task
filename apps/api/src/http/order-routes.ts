@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { PrismaClient } from "../../generated/prisma/client.js";
-import { createOrder, payOrder, refundOrder } from "../orders/index.js";
+import { createOrder, payOrder, previewOrder, refundOrder } from "../orders/index.js";
 import { ApiHttpError, parseRequest } from "./errors.js";
 
 const email = z.string().trim().toLowerCase().pipe(z.email());
@@ -36,6 +36,10 @@ const refundBody = z.object({}).strict();
 
 export function createOrdersRouter(prisma: PrismaClient) {
   const router = Router();
+
+  router.post("/preview", async (request, response) => {
+    response.json(await previewOrder(prisma, parseRequest(createOrderBody, request.body)));
+  });
 
   router.post("/", async (request, response) => {
     const order = await createOrder(prisma, parseRequest(createOrderBody, request.body));

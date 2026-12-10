@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../generated/prisma/client.js";
+import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
 import { allocateWholeAmount, calculateOrderTotals } from "./calculations.js";
 import type { CreateOrderInput, OrderItemInput } from "./types.js";
 import { OrderCreationError } from "./types.js";
@@ -25,6 +25,174 @@ function mergeOrderItemInputs(items: OrderItemInput[]): OrderItemInput[] {
   return Array.from(quantities, ([productId, quantity]) => ({ productId, quantity }));
 }
 
+async function prepareOrder(
+  tx: Prisma.TransactionClient,
+  input: CreateOrderInput,
+  items: OrderItemInput[],
+) {
+  const customer = await tx.customer.findUnique({
+    where: { email: input.email.trim().toLowerCase() },
+  });
+  if (!customer) {
+    throw new OrderCreationError(
+      "UNKNOWN_CUSTOMER",
+      `Unknown customer email: ${input.email}`,
+    );
+  }
+
+  if (input.deliveryCountry && input.deliveryCountry !== customer.deliveryCountry) {
+    throw new OrderCreationError(
+      "COUNTRY_MISMATCH",
+      `Customer is not in ${input.deliveryCountry}`,
+    );
+  }
+  if (input.currency && input.currency !== customer.orderCurrency) {
+    throw new OrderCreationError(
+      "CURRENCY_MISMATCH",
+      `Customer does not use ${input.currency}`,
+    );
+  }
+
+  const { deliveryCountry: country, orderCurrency: currency } = customer;
+  const products = await tx.product.findMany({
+    where: { id: { in: items.map((item) => item.productId) } },
+  });
+  const productsById = new Map(products.map((product) => [product.id, product]));
+  const preparedItems: Array<{
+    product: (typeof products)[number];
+    quantity: number;
+    unitPriceMinor: number;
+    subtotalMinor: number;
+  }> = [];
+
+  for (const item of items) {
+    const product = productsById.get(item.productId);
+    if (!product) {
+      throw new OrderCreationError(
+        "UNKNOWN_PRODUCT",
+        `Unknown product: ${item.productId}`,
+      );
+    }
+
+    const unitPriceMinor =
+      currency === "GBP" ? product.gbpMinor : product.eurMinor;
+    if (unitPriceMinor === null || unitPriceMinor < 0) {
+      throw new OrderCreationError(
+        "PRODUCT_PRICE_MISSING",
+        `Product ${item.productId} has no ${currency} price`,
+      );
+    }
+    if (!product.allowSellingWhenOutOfStock && product.inStock < item.quantity) {
+      throw new OrderCreationError(
+        "INSUFFICIENT_STOCK",
+        `Insufficient stock for product ${item.productId}`,
+      );
+    }
+    const subtotalMinor = unitPriceMinor * item.quantity;
+    if (subtotalMinor > MAX_MINOR_AMOUNT) {
+      throw new OrderCreationError(
+        "ORDER_AMOUNT_TOO_LARGE",
+        `Order amount is too large for product ${item.productId}`,
+      );
+    }
+    preparedItems.push({
+      product,
+      quantity: item.quantity,
+      unitPriceMinor,
+      subtotalMinor,
+    });
+  }
+
+  let coupon = null;
+  const couponCode = input.couponCode?.trim();
+  if (couponCode) {
+    coupon = await tx.discountCoupon.findUnique({
+      where: {
+        customerId_code: {
+          customerId: customer.id,
+          code: couponCode,
+        },
+      },
+    });
+    const couponCategory = coupon?.category ?? null;
+    if (
+      !coupon ||
+      coupon.expired ||
+      (couponCategory !== null &&
+        !preparedItems.some(
+          ({ product }) => product.category === couponCategory,
+        ))
+    ) {
+      throw new OrderCreationError(
+        "INVALID_COUPON",
+        `Invalid coupon: ${couponCode}`,
+      );
+    }
+  }
+
+  const couponCategory = coupon?.category ?? null;
+  const discountWeights = preparedItems.map(({ product, subtotalMinor }) =>
+    couponCategory === null || product.category === couponCategory ? subtotalMinor : 0,
+  );
+  const subtotalMinor = preparedItems.reduce((sum, item) => {
+    const total = sum + item.subtotalMinor;
+    if (total > MAX_MINOR_AMOUNT) {
+      throw new OrderCreationError(
+        "ORDER_AMOUNT_TOO_LARGE",
+        "Order total amount is too large",
+      );
+    }
+    return total;
+  }, 0);
+  const totals = calculateOrderTotals(
+    subtotalMinor,
+    country,
+    coupon?.discountPercentage ?? 0,
+    discountWeights.reduce((sum, weight) => sum + weight, 0),
+  );
+  if (totals.totalMinor > MAX_MINOR_AMOUNT) {
+    throw new OrderCreationError(
+      "ORDER_AMOUNT_TOO_LARGE",
+      "Order total amount is too large",
+    );
+  }
+  const lineDiscounts = allocateWholeAmount(discountWeights, totals.discountMinor);
+  const lineNets = preparedItems.map(
+    ({ subtotalMinor }, index) => subtotalMinor - lineDiscounts[index]!,
+  );
+  const lineVats = allocateWholeAmount(lineNets, totals.vatMinor);
+
+  return {
+    customerId: customer.id,
+    customerEmail: customer.email,
+    deliveryCountry: country,
+    currency,
+    subtotalMinor: totals.subtotalMinor,
+    discountMinor: totals.discountMinor,
+    vatMinor: totals.vatMinor,
+    totalMinor: totals.totalMinor,
+    couponCode: coupon?.code ?? null,
+    couponPercentage: coupon?.discountPercentage ?? null,
+    items: preparedItems.map(({ product, quantity, unitPriceMinor, subtotalMinor }, index) => ({
+      productId: product.id,
+      productName: product.name,
+      category: product.category,
+      quantity,
+      unitPriceMinor,
+      lineSubtotalMinor: subtotalMinor,
+      lineDiscountMinor: lineDiscounts[index]!,
+      lineVatMinor: lineVats[index]!,
+      lineTotalMinor: lineNets[index]! + lineVats[index]!,
+    })),
+  };
+}
+
+export async function previewOrder(prisma: PrismaClient, input: CreateOrderInput) {
+  const items = mergeOrderItemInputs(input.items);
+  const { customerId: _customerId, ...preview } = await prepareOrder(prisma, input, items);
+  return preview;
+}
+
 export async function createOrder(
   prisma: PrismaClient,
   input: CreateOrderInput,
@@ -33,167 +201,13 @@ export async function createOrder(
   const items = mergeOrderItemInputs(input.items);
 
   return prisma.$transaction(async (tx) => {
-    const customer = await tx.customer.findUnique({
-      where: { email: input.email.trim().toLowerCase() },
-    });
-    if (!customer) {
-      throw new OrderCreationError(
-        "UNKNOWN_CUSTOMER",
-        `Unknown customer email: ${input.email}`,
-      );
-    }
-
-    if (input.deliveryCountry && input.deliveryCountry !== customer.deliveryCountry) {
-      throw new OrderCreationError(
-        "COUNTRY_MISMATCH",
-        `Customer is not in ${input.deliveryCountry}`,
-      );
-    }
-    if (input.currency && input.currency !== customer.orderCurrency) {
-      throw new OrderCreationError(
-        "CURRENCY_MISMATCH",
-        `Customer does not use ${input.currency}`,
-      );
-    }
-
-    const { deliveryCountry: country, orderCurrency: currency } = customer;
-    const products = await tx.product.findMany({
-      where: { id: { in: items.map((item) => item.productId) } },
-    });
-    const productsById = new Map(products.map((product) => [product.id, product]));
-    const preparedItems: Array<{
-      product: (typeof products)[number];
-      quantity: number;
-      unitPriceMinor: number;
-      subtotalMinor: number;
-    }> = [];
-
-    for (const item of items) {
-      const product = productsById.get(item.productId);
-      if (!product) {
-        throw new OrderCreationError(
-          "UNKNOWN_PRODUCT",
-          `Unknown product: ${item.productId}`,
-        );
-      }
-
-      const unitPriceMinor =
-        currency === "GBP" ? product.gbpMinor : product.eurMinor;
-      if (unitPriceMinor === null || unitPriceMinor < 0) {
-        throw new OrderCreationError(
-          "PRODUCT_PRICE_MISSING",
-          `Product ${item.productId} has no ${currency} price`,
-        );
-      }
-      if (!product.allowSellingWhenOutOfStock && product.inStock < item.quantity) {
-        throw new OrderCreationError(
-          "INSUFFICIENT_STOCK",
-          `Insufficient stock for product ${item.productId}`,
-        );
-      }
-      const subtotalMinor = unitPriceMinor * item.quantity;
-      if (subtotalMinor > MAX_MINOR_AMOUNT) {
-        throw new OrderCreationError(
-          "ORDER_AMOUNT_TOO_LARGE",
-          `Order amount is too large for product ${item.productId}`,
-        );
-      }
-      preparedItems.push({
-        product,
-        quantity: item.quantity,
-        unitPriceMinor,
-        subtotalMinor,
-      });
-    }
-
-    let coupon = null;
-    const couponCode = input.couponCode?.trim();
-    if (couponCode) {
-      coupon = await tx.discountCoupon.findUnique({
-        where: {
-          customerId_code: {
-            customerId: customer.id,
-            code: couponCode,
-          },
-        },
-      });
-      const couponCategory = coupon?.category ?? null;
-      if (
-        !coupon ||
-        coupon.expired ||
-        (couponCategory !== null &&
-          !preparedItems.some(
-            ({ product }) => product.category === couponCategory,
-          ))
-      ) {
-        throw new OrderCreationError(
-          "INVALID_COUPON",
-          `Invalid coupon: ${couponCode}`,
-        );
-      }
-    }
-
-    const couponCategory = coupon?.category ?? null;
-    const discountWeights = preparedItems.map(({ product, subtotalMinor }) =>
-      couponCategory === null || product.category === couponCategory ? subtotalMinor : 0,
-    );
-    const subtotalMinor = preparedItems.reduce((sum, item) => {
-      const total = sum + item.subtotalMinor;
-      if (total > MAX_MINOR_AMOUNT) {
-        throw new OrderCreationError(
-          "ORDER_AMOUNT_TOO_LARGE",
-          "Order total amount is too large",
-        );
-      }
-      return total;
-    }, 0);
-    const totals = calculateOrderTotals(
-      subtotalMinor,
-      country,
-      coupon?.discountPercentage ?? 0,
-      discountWeights.reduce((sum, weight) => sum + weight, 0),
-    );
-    if (totals.totalMinor > MAX_MINOR_AMOUNT) {
-      throw new OrderCreationError(
-        "ORDER_AMOUNT_TOO_LARGE",
-        "Order total amount is too large",
-      );
-    }
-    const lineDiscounts = allocateWholeAmount(discountWeights, totals.discountMinor);
-    const lineNets = preparedItems.map(
-      ({ subtotalMinor }, index) => subtotalMinor - lineDiscounts[index]!,
-    );
-    const lineVats = allocateWholeAmount(lineNets, totals.vatMinor);
-
+    const { items: orderItems, ...snapshot } = await prepareOrder(tx, input, items);
     const order = await tx.order.create({
       data: {
-        customerId: customer.id,
-        customerEmail: customer.email,
-        deliveryCountry: country,
-        currency,
-        subtotalMinor: totals.subtotalMinor,
-        discountMinor: totals.discountMinor,
-        vatMinor: totals.vatMinor,
-        totalMinor: totals.totalMinor,
-        couponCode: coupon?.code ?? null,
-        couponPercentage: coupon?.discountPercentage ?? null,
+        ...snapshot,
         createdAt: now,
         expiresAt: new Date(now.getTime() + 10 * 60 * 1000),
-        items: {
-          create: preparedItems.map(
-            ({ product, quantity, unitPriceMinor, subtotalMinor }, index) => ({
-              productId: product.id,
-              productName: product.name,
-              category: product.category,
-              quantity,
-              unitPriceMinor,
-              lineSubtotalMinor: subtotalMinor,
-              lineDiscountMinor: lineDiscounts[index]!,
-              lineVatMinor: lineVats[index]!,
-              lineTotalMinor: lineNets[index]! + lineVats[index]!,
-            }),
-          ),
-        },
+        items: { create: orderItems },
       },
       include: { items: true },
     });

@@ -84,6 +84,8 @@ See [Domain Model](docs/DOMAIN_MODEL.md).
 - VAT and discount snapshots are fixed when an order is created.
 - Partial refunds are out of scope.
 - Refund is available only for a paid order.
+- A refund does not restore stock; restocking requires a returns flow.
+- Successful payment increments `completedOrdersCount`, expiration increments `abandonedOrdersCount` and a refund decrements `completedOrdersCount`.
 - An unpaid order expires 10 minutes after creation.
 
 ## Phase 2: Monorepository foundation
@@ -183,13 +185,14 @@ Every operation must roll back on validation or persistence failure.
 
 ## Phase 5: Backend API
 
-**Status:** Completed. [src/api/](apps/api/src/api/) handles HTTP routing and validation. [src/orders/](apps/api/src/orders/) owns transactional order creation, payment and refunds. Payment requests can expire overdue orders. Scheduled expiration and notification delivery are covered in phases 6 and 7.
+**Status:** Completed. [src/http/](apps/api/src/http/) handles HTTP routing and validation. [src/orders/](apps/api/src/orders/) owns transactional order creation, payment and refunds. Payment requests can expire overdue orders. Scheduled expiration and notification delivery are covered in phases 6 and 7.
 
 Minimum endpoints:
 
 - `GET /health`
 - `GET /products`
 - `GET /customers?email=...`
+- `POST /orders/preview`
 - `POST /orders`
 - `GET /orders`
 - `GET /orders/:id`
@@ -253,6 +256,8 @@ The local implementation uses an in-process scheduler with batches of up to 100 
 - The endpoint accepts an empty request body. Requests that specify a partial amount return HTTP 400.
 
 ## Phase 9: Frontend
+
+**Status:** Completed. The [web application](apps/web/src/) uses TanStack Query for server state. Totals come from `POST /orders/preview`, which runs the creation validation and calculation without persisting the order.
 
 Implement a responsive single-page experience containing:
 

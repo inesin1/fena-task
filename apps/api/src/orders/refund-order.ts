@@ -16,6 +16,11 @@ export async function refundOrder(prisma: PrismaClient, id: string) {
       data: { status: "refunded", refundedAt: now },
       include: { items: true },
     });
+    // A refunded order no longer counts as a completed purchase.
+    await tx.customer.update({
+      where: { id: order.customerId },
+      data: { completedOrdersCount: { decrement: 1 } },
+    });
     const refund = await tx.refund.create({
       data: { orderId: id, status: "succeeded", completedAt: now },
     });
