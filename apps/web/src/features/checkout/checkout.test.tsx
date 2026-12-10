@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { buildOrder, buildProduct, customer } from '../../test/factories'
@@ -9,6 +9,7 @@ import {
   requestBodies,
 } from '../../test/mock-api'
 import { Checkout } from './Checkout'
+import { ProductCatalog } from './ProductCatalog'
 
 const furnitureCoupon = {
   code: 'FURNITURE10',
@@ -66,6 +67,23 @@ async function addChairs(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('checkout', () => {
+  it('should not sell a product without a price in the customer currency', () => {
+    render(
+      <ProductCatalog
+        products={[buildProduct({ gbpMinor: null })]}
+        currency="GBP"
+        cart={new Map()}
+        onQuantityChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Not sold in your currency')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Increase Oak Dining Chair' }),
+    ).toBeDisabled()
+    expect(screen.getByLabelText('Oak Dining Chair quantity')).toBeDisabled()
+  })
+
   it('should apply a validated coupon and create the previewed order', async () => {
     const fetchMock = mockCheckoutApi({
       coupon: () => ({ body: furnitureCoupon }),

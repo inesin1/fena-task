@@ -7,7 +7,7 @@ afterEach(() => {
 })
 
 describe('polling worker', () => {
-  it('waits for each run before scheduling the next', async () => {
+  it('should wait for each run before scheduling the next', async () => {
     vi.useFakeTimers()
     let finish!: () => void
     const run = vi
@@ -29,7 +29,7 @@ describe('polling worker', () => {
     await stop()
   })
 
-  it('waits for an active run during shutdown and cancels future runs', async () => {
+  it('should wait for an active run during shutdown and cancels future runs', async () => {
     vi.useFakeTimers()
     let finish!: () => void
     const run = vi.fn(
@@ -53,7 +53,7 @@ describe('polling worker', () => {
   })
 
   it.each(['0', 'invalid', '2147483648'])(
-    'rejects invalid intervals (%s)',
+    'should reject invalid intervals (%s)',
     (value) => {
       vi.stubEnv('TEST_INTERVAL_MS', value)
       expect(() => readPollingInterval('TEST_INTERVAL_MS')).toThrow(

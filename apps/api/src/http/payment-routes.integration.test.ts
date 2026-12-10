@@ -4,7 +4,7 @@ import { postgresFixture } from './testing/postgres-fixture.js'
 postgresFixture(
   'payment routes with PostgreSQL',
   ({ getPrisma, post, createOrder, getCustomerCounts }) => {
-    it('replays a failed payment with the same key and rejects reuse for a different result', async () => {
+    it('should replay a failed payment with the same key and rejects reuse for a different result', async () => {
       const prisma = getPrisma()
       const orderId = await createOrder()
       const before = await getCustomerCounts()
@@ -44,7 +44,7 @@ postgresFixture(
       await expect(getCustomerCounts()).resolves.toEqual(before)
     })
 
-    it('commits one successful payment and one notification under concurrent requests', async () => {
+    it('should commit one successful payment and one notification under concurrent requests', async () => {
       const prisma = getPrisma()
       const orderId = await createOrder()
       const before = await getCustomerCounts()

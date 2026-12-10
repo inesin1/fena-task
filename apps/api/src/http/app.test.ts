@@ -35,7 +35,7 @@ describe('backend API', () => {
     return `http://127.0.0.1:${address.port}`
   }
 
-  it('returns health status', async () => {
+  it('should return health status', async () => {
     const baseUrl = await startApi(mockDatabase())
 
     const response = await fetch(`${baseUrl}/health`)
@@ -46,7 +46,7 @@ describe('backend API', () => {
     })
   })
 
-  it('returns products', async () => {
+  it('should return products', async () => {
     const baseUrl = await startApi(mockDatabase())
 
     const response = await fetch(`${baseUrl}/products`)
@@ -56,7 +56,7 @@ describe('backend API', () => {
     ])
   })
 
-  it('rejects invalid customer email', async () => {
+  it('should reject invalid customer email', async () => {
     const baseUrl = await startApi(mockDatabase())
 
     const response = await fetch(`${baseUrl}/customers?email=invalid`)
@@ -81,7 +81,7 @@ describe('backend API', () => {
   })
 
   it.each(['/orders', '/orders/preview'])(
-    'rejects invalid order schema at %s',
+    'should reject invalid order schema at %s',
     async (path) => {
       const baseUrl = await startApi(mockDatabase())
 
@@ -97,7 +97,7 @@ describe('backend API', () => {
     },
   )
 
-  it('returns a JSON error for unknown routes', async () => {
+  it('should return a JSON error for unknown routes', async () => {
     const baseUrl = await startApi(mockDatabase())
     const response = await fetch(`${baseUrl}/missing`)
     expect(response.status).toBe(404)
@@ -106,7 +106,7 @@ describe('backend API', () => {
     })
   })
 
-  it('returns a JSON error for malformed JSON', async () => {
+  it('should return a JSON error for malformed JSON', async () => {
     const baseUrl = await startApi(mockDatabase())
     const response = await fetch(`${baseUrl}/orders`, {
       method: 'POST',
@@ -119,7 +119,7 @@ describe('backend API', () => {
     })
   })
 
-  it('rejects pagination offsets outside the supported range', async () => {
+  it('should reject pagination offsets outside the supported range', async () => {
     const baseUrl = await startApi(mockDatabase())
     const response = await fetch(`${baseUrl}/orders?page=100000000&limit=100`)
     expect(response.status).toBe(400)
@@ -128,7 +128,7 @@ describe('backend API', () => {
     })
   })
 
-  it('keeps database diagnostics out of the response', async () => {
+  it('should keep database diagnostics out of the response', async () => {
     const database = mockDatabase()
     findProducts.mockRejectedValueOnce(new Error('internal database details'))
     const baseUrl = await startApi(database)

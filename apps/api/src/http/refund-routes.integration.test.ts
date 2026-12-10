@@ -4,7 +4,7 @@ import { postgresFixture } from './testing/postgres-fixture.js'
 postgresFixture(
   'refund routes with PostgreSQL',
   ({ getPrisma, get, post, createOrder, customerEmail, getCustomerCounts }) => {
-    it('rejects unpaid and partial refunds', async () => {
+    it('should reject unpaid and partial refunds', async () => {
       const orderId = await createOrder()
       const path = `/orders/${orderId}/refunds`
       const unpaid = await post(path)
@@ -27,7 +27,7 @@ postgresFixture(
       ).resolves.toBe(0)
     })
 
-    it('commits one full refund under concurrent requests and keeps prior payments replayable', async () => {
+    it('should commit one full refund under concurrent requests and keeps prior payments replayable', async () => {
       const prisma = getPrisma()
       const orderId = await createOrder()
       const pay = (key?: string) =>

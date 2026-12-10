@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 // The monitor allows backorders, so the seeded stock never blocks repeated runs.
-test('creates, pays and refunds an order', async ({ page }) => {
+test('should create, pay and refund an order', async ({ page }) => {
   await page.goto('/')
 
   await page.getByLabel('Customer email').fill('sean@example.com')
@@ -14,26 +14,26 @@ test('creates, pays and refunds an order', async ({ page }) => {
   await expect(page.getByText('15% off all items')).toBeVisible()
   await page.getByRole('button', { name: 'Increase 27-inch Monitor' }).click()
 
-  const preview = page.locator('.preview')
-  await expect(preview.locator('.totals-grand').last()).toHaveText('€292.73')
+  const preview = page.getByRole('region', { name: 'Order preview' })
   await expect(preview.getByText('−€42.00')).toBeVisible()
   await expect(preview.getByText('€54.74')).toBeVisible()
   await expect(preview.getByText('(IE 23%)')).toBeVisible()
+  await expect(preview.getByText('€292.73')).toBeVisible()
 
   await page.getByRole('button', { name: 'Create order' }).click()
 
   const details = page.getByRole('dialog', { name: 'Order details' })
-  await expect(details.locator('.badge').first()).toHaveText('orderpending')
-  await expect(details.locator('.totals-grand').last()).toHaveText('€292.73')
+  await expect(details.getByText('order: pending')).toBeVisible()
+  await expect(details.getByText('€292.73')).toBeVisible()
 
   await details
     .getByRole('button', { name: 'Simulate successful payment' })
     .click()
-  await expect(details.locator('.badge').first()).toHaveText('orderpaid')
-  await expect(details.locator('.badge').nth(1)).toHaveText('paymentsucceeded')
+  await expect(details.getByText('order: paid')).toBeVisible()
+  await expect(details.getByText('payment: succeeded')).toBeVisible()
 
   await details.getByRole('button', { name: 'Refund in full' }).click()
-  await expect(details.locator('.badge').first()).toHaveText('orderrefunded')
+  await expect(details.getByText('order: refunded')).toBeVisible()
   await expect(
     details.getByRole('button', { name: /Simulate|Refund/ }),
   ).toHaveCount(0)

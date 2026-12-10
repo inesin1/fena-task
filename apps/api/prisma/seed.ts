@@ -97,6 +97,26 @@ async function main() {
         gbpMinor: 24999,
         eurMinor: 27999,
       },
+      {
+        id: 'product-notebook',
+        name: 'Linen Notebook',
+        shortDescription: 'A5 notebook, no category',
+        inStock: 50,
+        allowSellingWhenOutOfStock: false,
+        category: null,
+        gbpMinor: 1299,
+        eurMinor: 1499,
+      },
+      {
+        id: 'product-plug-adapter',
+        name: 'UK Plug Adapter',
+        shortDescription: 'Sold in GBP only',
+        inStock: 30,
+        allowSellingWhenOutOfStock: false,
+        category: 'electronics',
+        gbpMinor: 799,
+        eurMinor: null,
+      },
     ],
   })
 

@@ -24,7 +24,7 @@ postgresFixture(
     }
 
     it.each(['success', 'permanent'] as const)(
-      'retries temporary failure and records %s',
+      'should retry temporary failure and records %s',
       async (result) => {
         const prisma = getPrisma()
         const { id, orderId } = await enqueue()
@@ -80,7 +80,7 @@ postgresFixture(
       },
     )
 
-    it('delivers the saved confirmation after a refund and product edit', async () => {
+    it('should deliver the saved confirmation after a refund and product edit', async () => {
       const prisma = getPrisma()
       const { id, orderId } = await enqueue()
       expect((await post(`/orders/${orderId}/refunds`)).status).toBe(201)
@@ -108,7 +108,7 @@ postgresFixture(
       )
     })
 
-    it('respects the claim lease and rejects a stale worker result after recovery', async () => {
+    it('should respect the claim lease and rejects a stale worker result after recovery', async () => {
       const prisma = getPrisma()
       const { id } = await enqueue()
       let firstStarted!: () => void
@@ -166,7 +166,7 @@ postgresFixture(
     })
 
     it.each(['pending', 'processing'] as const)(
-      'caps deliveries after a %s final attempt',
+      'should cap deliveries after a %s final attempt',
       async (status) => {
         const prisma = getPrisma()
         const { id } = await enqueue()

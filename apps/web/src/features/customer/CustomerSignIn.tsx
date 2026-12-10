@@ -23,7 +23,7 @@ export function CustomerSignIn({
           onSubmit(email.trim().toLowerCase())
         }}
       >
-        <h2>Authorization</h2>
+        <h2>Customer</h2>
         <p className="hint">
           We use the delivery country and currency stored in your profile.
         </p>

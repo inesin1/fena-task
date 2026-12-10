@@ -7,7 +7,7 @@ An Orders module for an existing e-commerce system. Customers browse products, a
 
 ## Quick start
 
-Requirements: Node.js 20.19+, 22.12+ or 24+, npm 10+, and Docker (or a local PostgreSQL 17).
+Requirements: Node.js 20.19+, 22.13+ or 24+, npm 10+, and Docker (or a local PostgreSQL 17).
 
 ```bash
 cp .env.example .env
@@ -85,7 +85,7 @@ State transitions are tested against PostgreSQL rather than mocks because their 
 | `alice@example.com` | GB | GBP | `FURNITURE10` (10% furniture), `EXPIRED5` (expired) |
 | `sean@example.com` | IE | EUR | `ALL15` (15% on everything) |
 
-The 27-inch Monitor allows backorders. The other products have limited stock.
+The 27-inch Monitor allows backorders. The Linen Notebook has no category, so category coupons never discount it. The UK Plug Adapter has no EUR price and cannot be ordered by IE customers. The other products have limited stock.
 
 1. Enter a customer email and continue. Checkout and order history open for that customer, with prices in the customer's currency.
 2. Add products and optionally apply a coupon. The coupon is checked on its own, so an invalid code does not block the order. A category coupon only counts once the cart has a matching item. The preview shows the subtotal, discount, VAT and total calculated by the API.
@@ -230,7 +230,7 @@ The full list is in the [domain model](docs/DOMAIN_MODEL.md#assumptions). The ma
 
 - VAT is 20% in GB and 23% in IE. Prices exclude VAT.
 - An order uses the customer's delivery country and currency.
-- A coupon belongs to one customer and must not be expired. A category coupon discounts only matching items and needs at least one of them in the order. Unknown, foreign and expired codes return the same error, so other customers' codes cannot be probed.
+- A coupon belongs to one customer and must not be expired. A category coupon discounts only matching items and needs at least one of them in the order. Unknown, foreign and expired codes return the same error, so other customers' codes cannot be probed. A coupon is not consumed by an order and can be reused until it is marked expired, because the brief defines no usage limit.
 - Products that allow backorders consume available stock first and never push stock below zero.
 - An order expires 10 minutes after creation. Failed attempts can be retried until then.
 - Only full refunds of paid orders are supported. A refund does not restore stock: it returns money, not goods, and restocking belongs to a returns flow.

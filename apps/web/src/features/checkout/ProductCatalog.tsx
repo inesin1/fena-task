@@ -8,11 +8,17 @@ interface ProductCatalogProps {
   onQuantityChange: (productId: string, quantity: number) => void
 }
 
-function maxQuantity(product: Product): number {
-  return product.allowSellingWhenOutOfStock ? 999 : product.inStock
+const MAX_BACKORDER_QUANTITY = 999
+
+function maxQuantity(product: Product, price: number | null): number {
+  if (price == null) return 0
+  return product.allowSellingWhenOutOfStock
+    ? MAX_BACKORDER_QUANTITY
+    : product.inStock
 }
 
-function stockLabel(product: Product): string {
+function stockLabel(product: Product, price: number | null): string {
+  if (price == null) return 'Not sold in your currency'
   if (product.inStock > 0) return `${product.inStock} in stock`
   return product.allowSellingWhenOutOfStock
     ? 'Backorder available'
@@ -29,8 +35,8 @@ export function ProductCatalog({
     <ul className="catalog">
       {products.map((product) => {
         const quantity = cart.get(product.id) ?? 0
-        const max = maxQuantity(product)
         const price = currency === 'EUR' ? product.eurMinor : product.gbpMinor
+        const max = maxQuantity(product, price)
         const setQuantity = (value: number) =>
           onQuantityChange(
             product.id,
@@ -49,7 +55,7 @@ export function ProductCatalog({
                 {product.category && (
                   <span className="tag">{product.category}</span>
                 )}
-                {stockLabel(product)}
+                {stockLabel(product, price)}
               </span>
             </div>
             <div className="product-buy">

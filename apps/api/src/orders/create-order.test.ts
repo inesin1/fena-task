@@ -61,7 +61,7 @@ function mockDatabase() {
 }
 
 describe('createOrder', () => {
-  it('rejects an empty cart before opening a transaction', async () => {
+  it('should reject an empty cart before opening a transaction', async () => {
     const { database, $transaction } = mockDatabase()
 
     await expect(
@@ -78,7 +78,7 @@ describe('createOrder', () => {
       case: 'merged quantity exceeds the limit',
       items: [{ ...desk, quantity: 2_147_483_647 }, desk],
     },
-  ])('rejects invalid quantities ($case)', async ({ items }) => {
+  ])('should reject invalid quantities ($case)', async ({ items }) => {
     const { database, $transaction } = mockDatabase()
 
     await expect(createOrder(database, { email, items })).rejects.toMatchObject(
@@ -225,7 +225,7 @@ describe('createOrder', () => {
     )
   })
 
-  it('rejects a category coupon when no item matches', async () => {
+  it('should reject a category coupon when no item matches', async () => {
     const { database, tx } = mockDatabase()
 
     await expect(
@@ -252,7 +252,7 @@ describe('createOrder', () => {
     expect(tx.order.create).not.toHaveBeenCalled()
   })
 
-  it('rejects a line subtotal that cannot fit in a PostgreSQL integer', async () => {
+  it('should reject a line subtotal that cannot fit in a PostgreSQL integer', async () => {
     const { database } = mockDatabase()
 
     await expect(

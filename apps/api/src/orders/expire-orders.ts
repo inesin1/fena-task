@@ -58,7 +58,7 @@ export async function expirePendingOrders(
   return expired.length
 }
 
-export function expireOverdueOrders(prisma: PrismaClient, now = new Date()) {
+function expireBatch(prisma: PrismaClient, now: Date) {
   return prisma.$transaction(async (tx) => {
     // Leave rows locked by payment or another worker for the next sweep.
     const orders = await tx.$queryRaw<{ id: string }[]>`
@@ -74,6 +74,19 @@ export function expireOverdueOrders(prisma: PrismaClient, now = new Date()) {
       orders.map(({ id }) => id),
       now,
     )
-    return { expiredCount }
+    return { scanned: orders.length, expiredCount }
   })
+}
+
+// Short transactions per batch; keep going until the backlog is drained.
+export async function expireOverdueOrders(
+  prisma: PrismaClient,
+  now = new Date(),
+) {
+  let expiredCount = 0
+  for (;;) {
+    const batch = await expireBatch(prisma, now)
+    expiredCount += batch.expiredCount
+    if (batch.scanned < BATCH_SIZE) return { expiredCount }
+  }
 }

@@ -99,7 +99,7 @@ describe('order details', () => {
     async (statuses) => {
       renderDetails(buildOrder(statuses))
 
-      const badgeText = `order${statuses.status}`
+      const badgeText = `order: ${statuses.status}`
       expect(
         await screen.findByText(
           (_, element) =>

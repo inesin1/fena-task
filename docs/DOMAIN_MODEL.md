@@ -183,6 +183,8 @@ Allowed transition:
 pending -> succeeded
 ```
 
+The simulated refund completes immediately, so local refunds are stored as `succeeded`. `pending` is kept for a real provider that confirms refunds asynchronously.
+
 Refund is available only for a paid order.
 
 ## Inventory rules
@@ -224,7 +226,7 @@ The email is rendered from the order snapshot: order lines, subtotal, coupon dis
 2. IE VAT is 23%.
 3. Supported delivery countries are GB and IE.
 4. GB orders use GBP and IE orders use EUR.
-5. Coupons apply only to their assigned customer.
+5. Coupons apply only to their assigned customer and can be reused until they are marked expired.
 6. Partial refunds are unsupported. A full refund does not restore stock.
 7. The source PDF does not provide concrete seed customers or products.
 8. Product and stock changes do not modify existing order snapshots.

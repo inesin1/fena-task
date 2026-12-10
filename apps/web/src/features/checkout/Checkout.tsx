@@ -112,8 +112,12 @@ export function Checkout({ customer, onOrderCreated }: CheckoutProps) {
         />
       )}
 
-      <div className="preview" aria-live="polite">
-        <h3>
+      <section
+        className="preview"
+        aria-labelledby="preview-title"
+        aria-live="polite"
+      >
+        <h3 id="preview-title">
           Order preview{' '}
           {preview.isFetching && <span className="muted">· updating…</span>}
         </h3>
@@ -127,7 +131,7 @@ export function Checkout({ customer, onOrderCreated }: CheckoutProps) {
             <TotalsTable order={preview.data} />
           </>
         )}
-      </div>
+      </section>
 
       <ErrorMessage error={createOrder.error} />
       <button

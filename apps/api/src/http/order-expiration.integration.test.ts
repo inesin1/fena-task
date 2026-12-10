@@ -13,7 +13,7 @@ postgresFixture(
     getCustomerCounts,
     customerEmail,
   }) => {
-    it('commits expiration before returning conflict, including after a failed attempt', async () => {
+    it('should commit expiration before returning conflict, including after a failed attempt', async () => {
       const prisma = getPrisma()
       for (const failFirst of [false, true]) {
         const orderId = await createOrder()
@@ -46,7 +46,7 @@ postgresFixture(
       }
     })
 
-    it('expires at the deadline, preserves failed attempts and leaves paid orders unchanged', async () => {
+    it('should expire at the deadline, preserves failed attempts and leaves paid orders unchanged', async () => {
       const prisma = getPrisma()
       const deadline = new Date('2000-01-01T00:00:00.000Z')
       const pendingOrderId = await createOrder()
@@ -166,6 +166,30 @@ postgresFixture(
           { id: backorderId, inStock: 2 },
         ]),
       )
+    })
+
+    it('should drain a backlog larger than one batch in a single sweep', async () => {
+      const prisma = getPrisma()
+      const deadline = new Date('2000-01-01T00:00:00.000Z')
+      const template = await prisma.order.findUniqueOrThrow({
+        where: { id: await createOrder() },
+        omit: { id: true, createdAt: true, updatedAt: true },
+      })
+      await prisma.order.createMany({
+        data: Array.from({ length: 150 }, () => ({
+          ...template,
+          expiresAt: deadline,
+        })),
+      })
+
+      const result = await expireOverdueOrders(prisma, deadline)
+
+      expect(result.expiredCount).toBeGreaterThanOrEqual(150)
+      await expect(
+        prisma.order.count({
+          where: { status: 'pending', expiresAt: { lte: deadline } },
+        }),
+      ).resolves.toBe(0)
     })
   },
 )

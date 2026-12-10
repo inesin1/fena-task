@@ -59,14 +59,14 @@ describe('confirmation notifications', () => {
     expect(text).not.toContain('Discount')
   })
 
-  it('uses bounded exponential retry delays', () => {
+  it('should use bounded exponential retry delays', () => {
     expect(getRetryDelay(1)).toBe(30_000)
     expect(getRetryDelay(2)).toBe(60_000)
     expect(getRetryDelay(5)).toBe(480_000)
     expect(getRetryDelay(100)).toBe(900_000)
   })
 
-  it('simulates temporary and permanent delivery failures', async () => {
+  it('should simulate temporary and permanent delivery failures', async () => {
     const log = vi.spyOn(console, 'info').mockImplementation(() => undefined)
     await expect(
       new SimulatedEmailProvider('success').send(snapshot, 'delivery'),
@@ -87,7 +87,7 @@ describe('confirmation notifications', () => {
     })
   })
 
-  it('distinguishes temporary and permanent delivery errors', () => {
+  it('should distinguish temporary and permanent delivery errors', () => {
     expect(new EmailDeliveryError('retry', true).temporary).toBe(true)
     expect(new EmailDeliveryError('stop', false).temporary).toBe(false)
   })

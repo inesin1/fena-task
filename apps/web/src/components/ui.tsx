@@ -7,7 +7,12 @@ export function StatusBadge({
 }) {
   return (
     <span className={`badge badge-${value}`}>
-      {label && <span className="badge-label">{label}</span>}
+      {label && (
+        <span className="badge-label">
+          {label}
+          <span className="visually-hidden">: </span>
+        </span>
+      )}
       {value}
     </span>
   )
