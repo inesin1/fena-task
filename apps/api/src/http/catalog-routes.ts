@@ -1,9 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { PrismaClient } from "../../generated/prisma/client.js";
+import { validateCoupon } from "../orders/index.js";
 import { ApiHttpError, parseRequest } from "./errors.js";
 
-const customerQuery = z.object({ email: z.string().trim().toLowerCase().pipe(z.email()) });
+const email = z.string().trim().toLowerCase().pipe(z.email());
+const customerQuery = z.object({ email });
+const couponBody = z.object({ email, code: z.string().trim().min(1) });
 
 export function createCatalogRouter(prisma: PrismaClient) {
   const router = Router();
@@ -20,6 +23,10 @@ export function createCatalogRouter(prisma: PrismaClient) {
       throw new ApiHttpError(404, "CUSTOMER_NOT_FOUND", "Customer not found");
     }
     response.json(customer);
+  });
+
+  router.post("/coupons/validate", async (request, response) => {
+    response.json(await validateCoupon(prisma, parseRequest(couponBody, request.body)));
   });
 
   return router;

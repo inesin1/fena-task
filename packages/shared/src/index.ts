@@ -15,6 +15,8 @@ export interface DiscountCoupon {
   category: Exclude<ProductCategory, null> | null;
 }
 
+export type ValidatedCoupon = Omit<DiscountCoupon, "expired">;
+
 export interface ApiError {
   error: {
     code: string;

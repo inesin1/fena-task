@@ -65,6 +65,20 @@ describe("backend API", () => {
     });
   });
 
+  it("should reject a coupon check without a code", async () => {
+    const baseUrl = await startApi(mockDatabase());
+
+    const response = await fetch(`${baseUrl}/coupons/validate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "alice@example.com", code: " " }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: { code: "INVALID_REQUEST" },
+    });
+  });
+
   it.each(["/orders", "/orders/preview"])("rejects invalid order schema at %s", async (path) => {
     const baseUrl = await startApi(mockDatabase());
 

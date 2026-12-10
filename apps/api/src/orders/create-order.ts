@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
 import { allocateWholeAmount, calculateOrderTotals } from "./calculations.js";
+import { findValidCoupon } from "./coupons.js";
 import type { CreateOrderInput, OrderItemInput } from "./types.js";
 import { OrderCreationError } from "./types.js";
 
@@ -103,31 +104,16 @@ async function prepareOrder(
     });
   }
 
-  let coupon = null;
   const couponCode = input.couponCode?.trim();
-  if (couponCode) {
-    coupon = await tx.discountCoupon.findUnique({
-      where: {
-        customerId_code: {
-          customerId: customer.id,
-          code: couponCode,
-        },
-      },
-    });
-    const couponCategory = coupon?.category ?? null;
-    if (
-      !coupon ||
-      coupon.expired ||
-      (couponCategory !== null &&
-        !preparedItems.some(
-          ({ product }) => product.category === couponCategory,
-        ))
-    ) {
-      throw new OrderCreationError(
-        "INVALID_COUPON",
-        `Invalid coupon: ${couponCode}`,
-      );
-    }
+  const coupon = couponCode ? await findValidCoupon(tx, customer.id, couponCode) : null;
+  if (
+    coupon?.category != null &&
+    !preparedItems.some(({ product }) => product.category === coupon.category)
+  ) {
+    throw new OrderCreationError(
+      "INVALID_COUPON",
+      `Coupon ${coupon.code} applies only to ${coupon.category} items`,
+    );
   }
 
   const couponCategory = coupon?.category ?? null;

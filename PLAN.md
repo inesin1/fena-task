@@ -192,6 +192,7 @@ Minimum endpoints:
 - `GET /health`
 - `GET /products`
 - `GET /customers?email=...`
+- `POST /coupons/validate`
 - `POST /orders/preview`
 - `POST /orders`
 - `GET /orders`

@@ -9,6 +9,7 @@ import type {
   Payment,
   Product,
   Refund,
+  ValidatedCoupon,
 } from "@fena/shared";
 
 const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
@@ -54,6 +55,8 @@ export const api = {
   products: () => request<Product[]>("/products"),
   customer: (email: string) =>
     request<Customer>(`/customers?${new URLSearchParams({ email })}`),
+  validateCoupon: (body: { email: string; code: string }) =>
+    request<ValidatedCoupon>("/coupons/validate", body),
   previewOrder: (body: CreateOrderRequest) => request<OrderPreview>("/orders/preview", body),
   createOrder: (body: CreateOrderRequest) => request<Order>("/orders", body),
   orders: (params: { page: number; limit: number; customerEmail?: string }) => {
