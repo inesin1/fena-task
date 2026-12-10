@@ -1,0 +1,25 @@
+.customer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.customer-bar > span {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.sign-in {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.sign-in-submit {
+  margin-top: 20px;
+}

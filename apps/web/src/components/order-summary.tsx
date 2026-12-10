@@ -1,31 +1,7 @@
 import type { OrderPreview } from '@fena/shared'
-import { formatMoney } from './format'
+import { formatMoney } from '../lib/format'
 
 const vatRates = { GB: 20, IE: 23 }
-
-export function StatusBadge({
-  label,
-  value,
-}: {
-  label?: string
-  value: string
-}) {
-  return (
-    <span className={`badge badge-${value}`}>
-      {label && <span className="badge-label">{label}</span>}
-      {value}
-    </span>
-  )
-}
-
-export function ErrorMessage({ error }: { error: Error | null }) {
-  if (!error) return null
-  return (
-    <p className="alert alert-error" role="alert">
-      {error.message}
-    </p>
-  )
-}
 
 export function TotalsTable({ order }: { order: OrderPreview }) {
   const { currency } = order

@@ -72,32 +72,6 @@ input {
   margin-bottom: 24px;
 }
 
-.customer-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 16px;
-  padding: 10px 12px 10px 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-}
-
-.customer-bar > span {
-  display: grid;
-  gap: 2px;
-  font-size: 14px;
-}
-
-.sign-in {
-  max-width: 480px;
-  margin: 0 auto;
-}
-
-.sign-in-submit {
-  margin-top: 20px;
-}
-
 .app-header h1 {
   font-size: clamp(28px, 6vw, 40px);
 }
@@ -169,10 +143,6 @@ body:has(.modal[open]) {
   font-size: 14px;
 }
 
-.hint-ok {
-  color: var(--ok);
-}
-
 .field {
   margin-top: 20px;
 }
@@ -190,27 +160,6 @@ body:has(.modal[open]) {
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-}
-
-.coupon-form {
-  display: flex;
-  gap: 8px;
-}
-
-.coupon-form input {
-  flex: 1;
-  min-width: 0;
-}
-
-.coupon-applied {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 8px 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--neutral-soft);
 }
 
 input:focus-visible,
@@ -236,108 +185,12 @@ button:focus-visible {
   background: var(--warn-soft);
 }
 
-.catalog {
-  display: grid;
-  gap: 10px;
-}
-
-.product {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
-.product-selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.product-info {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  font-size: 14px;
-}
-
-.product-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.tag {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--neutral-soft);
-}
-
-.product-buy {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-left: auto;
-}
-
-.price {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.stepper {
-  display: flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.stepper button {
-  width: 36px;
-  border: 0;
-  background: var(--neutral-soft);
-  cursor: pointer;
-}
-
-.stepper input {
-  width: 48px;
-  padding: 8px 0;
-  border: 0;
-  text-align: center;
-  appearance: textfield;
-}
-
-.stepper input::-webkit-inner-spin-button {
-  appearance: none;
-}
-
-.preview {
-  margin: 24px 0 16px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
-}
-
-.lines li,
-.history li {
+.lines li {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   padding: 6px 0;
   font-size: 14px;
-}
-
-.history li {
-  align-items: center;
-}
-
-.history li > :first-child {
-  flex: 1;
 }
 
 .totals {
@@ -361,30 +214,6 @@ button:focus-visible {
   font-weight: 700;
 }
 
-.facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 16px;
-  margin-top: 16px;
-  font-size: 14px;
-}
-
-.facts dt {
-  color: var(--muted);
-}
-
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.order-id {
-  margin: 4px 0 10px;
-  font-family: ui-monospace, monospace;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
 .button {
   padding: 10px 16px;
   border: 1px solid var(--border);
@@ -395,8 +224,7 @@ button:focus-visible {
   cursor: pointer;
 }
 
-.button:disabled,
-.stepper button:disabled {
+.button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -420,63 +248,6 @@ button:focus-visible {
 
 .button-block {
   width: 100%;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.actions .button {
-  flex: 1 1 200px;
-}
-
-.order-list {
-  display: grid;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.order-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.order-row:hover,
-.order-row-selected {
-  border-color: var(--accent);
-}
-
-.order-row-selected {
-  background: var(--accent-soft);
-}
-
-.order-row-main {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.order-row-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .badge {
@@ -515,13 +286,4 @@ button:focus-visible {
 .badge-refunded {
   color: var(--accent);
   background: var(--accent-soft);
-}
-
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 16px;
-  font-size: 14px;
 }

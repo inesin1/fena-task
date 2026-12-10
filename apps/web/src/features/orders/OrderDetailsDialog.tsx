@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiRequestError, retryServerErrors } from './api'
-import { formatDate } from './format'
-import { ErrorMessage, OrderLines, StatusBadge, TotalsTable } from './ui'
+import { api, ApiRequestError, retryServerErrors } from '../../api'
+import { OrderLines, TotalsTable } from '../../components/order-summary'
+import { ErrorMessage, StatusBadge } from '../../components/ui'
+import { formatDate } from '../../lib/format'
+import './orders.css'
 
 function useCountdown(expiresAt: string | undefined, active: boolean) {
   const [now, setNow] = useState(Date.now)
@@ -15,7 +17,7 @@ function useCountdown(expiresAt: string | undefined, active: boolean) {
   return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 1000))
 }
 
-export function OrderDetails({
+export function OrderDetailsDialog({
   orderId,
   onClose,
 }: {

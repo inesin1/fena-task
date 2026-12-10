@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api } from './api'
-import { formatDate, formatMoney } from './format'
-import { ErrorMessage, StatusBadge } from './ui'
+import { api } from '../../api'
+import { ErrorMessage, StatusBadge } from '../../components/ui'
+import { formatDate, formatMoney } from '../../lib/format'
+import './orders.css'
 
 const limit = 10
 

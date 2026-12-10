@@ -13,6 +13,7 @@ An Orders module for an existing e-commerce system. Customers browse products, a
 - [Tests](#tests)
 - [Using the application](#using-the-application)
 - [API](#api)
+- [Project structure](#project-structure)
 - [Architecture](#architecture)
 - [Key decisions](#key-decisions)
 - [Assumptions](#assumptions)
@@ -133,6 +134,29 @@ The API log prints each simulated confirmation email. Set `EMAIL_FAILURE_MODE=te
 Errors use one shape: `{ "error": { "code": "INVALID_COUPON", "message": "..." } }`. Status codes: 400 for invalid input, 404 for unknown resources, 409 for state and business conflicts, 422 for orders that cannot be calculated.
 
 Payment and refund requests return 201 for a new operation and 200 for a replay. A payment request may send an `Idempotency-Key` header; repeating it with the same result replays the stored attempt, and reusing it with a different result returns 409. The web application sends a new key for each click and reuses it for automatic retries.
+
+## Project structure
+
+```
+apps/api/src/
+  http/            Express app, routes, error mapping, PostgreSQL test fixture
+  orders/          Order creation, coupons, pricing, payment, refund and expiration
+  notifications/   Outbox delivery and the simulated email provider
+apps/web/src/
+  api/             HTTP client and typed endpoints
+  features/
+    customer/      Sign-in by email and the customer bar
+    checkout/      Product catalog, coupon field, preview and order creation
+    orders/        Order history and the order details dialog
+  components/      Shared UI: badges, errors, order lines and totals
+  lib/             Money and date formatting
+  styles/          Base styles; each feature imports its own stylesheet
+  test/            Test setup, fetch mock and factories
+packages/shared/   Types shared by the API and the web app
+e2e/               Playwright lifecycle test
+```
+
+Tests sit next to the code they cover. Prettier formats the repository: `npm run format` writes changes and `npm run format:check` verifies them.
 
 ## Architecture
 
