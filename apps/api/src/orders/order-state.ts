@@ -7,6 +7,9 @@ export type OrderActionErrorCode =
   | 'REFUND_NOT_AVAILABLE'
   | 'IDEMPOTENCY_KEY_CONFLICT'
 
+// Idempotency keys are internal and never returned to clients.
+export const idempotencyKeyOmit = { idempotencyKey: true } as const
+
 export class OrderActionError extends Error {
   constructor(
     public readonly code: OrderActionErrorCode,
@@ -24,5 +27,9 @@ export async function lockOrder(tx: Prisma.TransactionClient, id: string) {
   if (rows.length === 0) {
     throw new OrderActionError('ORDER_NOT_FOUND', 'Order not found')
   }
-  return tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } })
+  return tx.order.findUniqueOrThrow({
+    where: { id },
+    include: { items: true },
+    omit: idempotencyKeyOmit,
+  })
 }

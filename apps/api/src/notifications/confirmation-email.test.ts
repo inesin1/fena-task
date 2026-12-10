@@ -1,30 +1,64 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   EmailDeliveryError,
+  renderConfirmationEmail,
   SimulatedEmailProvider,
   type ConfirmationEmailSnapshot,
 } from './confirmation-email.js'
 import { getRetryDelay } from './deliver-notifications.js'
 
 const snapshot: ConfirmationEmailSnapshot = {
-  orderId: 'order-1',
+  id: 'order-1',
   customerEmail: 'alice@example.com',
+  deliveryCountry: 'GB',
   currency: 'GBP',
-  subtotalMinor: 1000,
-  discountMinor: 100,
-  vatMinor: 180,
-  totalMinor: 1080,
+  subtotalMinor: 2000,
+  discountMinor: 200,
+  couponCode: 'FURNITURE10',
+  couponPercentage: 10,
+  vatMinor: 360,
+  vatRateBasisPoints: 2000,
+  totalMinor: 2160,
   items: [
     {
       productName: 'Oak Dining Chair',
-      quantity: 1,
+      quantity: 2,
       unitPriceMinor: 1000,
-      lineTotalMinor: 1080,
+      lineSubtotalMinor: 2000,
     },
   ],
 }
 
 describe('confirmation notifications', () => {
+  it('should render the order details', () => {
+    const { subject, text } = renderConfirmationEmail(snapshot)
+
+    expect(subject).toBe('Order order-1 confirmed')
+    expect(text).toBe(
+      [
+        'Thank you for your order order-1.',
+        '',
+        '2 x Oak Dining Chair @ £10.00: £20.00',
+        '',
+        'Subtotal: £20.00',
+        'Discount (FURNITURE10, 10%): -£2.00',
+        'VAT (GB 20%): £3.60',
+        'Total paid: £21.60',
+      ].join('\n'),
+    )
+  })
+
+  it('should omit the discount line without a coupon', () => {
+    const { text } = renderConfirmationEmail({
+      ...snapshot,
+      couponCode: null,
+      couponPercentage: null,
+      discountMinor: 0,
+    })
+
+    expect(text).not.toContain('Discount')
+  })
+
   it('uses bounded exponential retry delays', () => {
     expect(getRetryDelay(1)).toBe(30_000)
     expect(getRetryDelay(2)).toBe(60_000)

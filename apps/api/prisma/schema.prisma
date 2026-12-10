@@ -116,9 +116,11 @@ model Order {
   subtotalMinor      Int
   discountMinor      Int         @default(0)
   vatMinor           Int
+  vatRateBasisPoints Int
   totalMinor         Int
   couponCode         String?
   couponPercentage   Int?
+  idempotencyKey     String?
   expiresAt          DateTime
   paidAt             DateTime?
   refundedAt         DateTime?
@@ -130,6 +132,7 @@ model Order {
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
+  @@unique([customerId, idempotencyKey])
   @@index([customerId, createdAt])
   @@index([status, expiresAt])
 }
@@ -143,6 +146,8 @@ model OrderItem {
   productName       String
   category          ProductCategory?
   quantity          Int
+  // Units taken from stock; returned when the order expires.
+  reservedQuantity  Int
   unitPriceMinor    Int
   lineSubtotalMinor Int
   lineDiscountMinor Int             @default(0)

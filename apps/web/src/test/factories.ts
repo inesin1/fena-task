@@ -35,6 +35,7 @@ export function buildOrder(
     subtotalMinor: 25998,
     discountMinor: 2600,
     vatMinor: 4680,
+    vatRateBasisPoints: 2000,
     totalMinor: 28078,
     couponCode: 'FURNITURE10',
     couponPercentage: 10,

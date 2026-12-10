@@ -11,6 +11,7 @@ export interface CreateOrderInput {
   couponCode?: string
   deliveryCountry?: DeliveryCountry
   currency?: OrderCurrency
+  idempotencyKey?: string
 }
 
 export interface CalculatedOrderTotals {

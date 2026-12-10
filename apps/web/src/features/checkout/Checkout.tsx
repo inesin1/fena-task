@@ -13,7 +13,7 @@ import {
 } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useDebounce } from 'use-debounce'
-import { api } from '../../api'
+import { api, retryServerErrors } from '../../api'
 import { OrderLines, TotalsTable } from '../../components/order-summary'
 import { ErrorMessage } from '../../components/ui'
 import { CouponField } from './CouponField'
@@ -62,8 +62,11 @@ export function Checkout({ customer, onOrderCreated }: CheckoutProps) {
     placeholderData: keepPreviousData,
   })
 
+  // One key per click, so retries of the same click cannot create a second order.
   const createOrder = useMutation({
-    mutationFn: api.createOrder,
+    mutationFn: ({ body, key }: { body: CreateOrderRequest; key: string }) =>
+      api.createOrder(body, key),
+    retry: retryServerErrors,
     onSuccess: (order) => {
       setCart(new Map())
       setCoupon(null)
@@ -131,7 +134,10 @@ export function Checkout({ customer, onOrderCreated }: CheckoutProps) {
         type="button"
         className="button button-primary button-block"
         disabled={!orderRequest || !previewIsCurrent || createOrder.isPending}
-        onClick={() => orderRequest && createOrder.mutate(orderRequest)}
+        onClick={() =>
+          orderRequest &&
+          createOrder.mutate({ body: orderRequest, key: crypto.randomUUID() })
+        }
       >
         {createOrder.isPending ? 'Creating order…' : 'Create order'}
       </button>

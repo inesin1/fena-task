@@ -72,7 +72,9 @@ The order stores:
 - delivery country and currency;
 - order status and aggregate payment status;
 - subtotal, discount, VAT and total;
+- VAT rate in basis points;
 - coupon snapshot;
+- optional client idempotency key, unique per customer;
 - expiration timestamp;
 - paid and refunded timestamps;
 - creation and update timestamps;
@@ -84,6 +86,7 @@ The order stores:
 - product name snapshot;
 - product category snapshot;
 - quantity;
+- reserved quantity taken from stock;
 - unit price snapshot;
 - line subtotal;
 - line discount;
@@ -186,10 +189,10 @@ Refund is available only for a paid order.
 
 - Normal products cannot be ordered above `inStock`.
 - Products with `allowSellingWhenOutOfStock: true` consume available stock and may be sold beyond it. Stock stays at zero for the unfulfilled quantity.
-- Stock is updated atomically with order creation. Transactions update products in product ID order.
-- Failed or expired payments do not restore stock in the simplified local implementation.
-- A refund does not restore stock. A refund returns money, not goods: without a fulfilment and returns flow, the system cannot know whether items were shipped or came back in sellable condition. Backorder lines also do not record how much was taken from stock, so adding the full quantity back could create stock that never existed. Restocking belongs to a future returns flow.
-- Stock restoration behavior must be documented before adding it to a production implementation.
+- Stock is updated atomically with order creation. Transactions lock and update products in product ID order.
+- Each order item records `reservedQuantity`, the units actually taken from stock. For a backorder this is the stock available at creation, not the full quantity.
+- Expiration returns each item's `reservedQuantity` to stock in the same transaction. A failed payment does not release stock, because the order can still be paid until it expires.
+- A refund does not restore stock. A refund returns money, not goods: without a fulfilment and returns flow, the system cannot know whether items were shipped or came back in sellable condition. Restocking belongs to a future returns flow.
 
 ## Payment expiration
 
@@ -213,6 +216,8 @@ After successful payment:
 4. Retry temporary failures with backoff.
 5. Record permanent failures for operational inspection.
 
+The email is rendered from the order snapshot: order lines, subtotal, coupon discount, VAT with its rate, and total.
+
 ## Assumptions
 
 1. GB VAT is 20%.
@@ -231,7 +236,7 @@ After successful payment:
 - Email delivery is simulated.
 - Payment processing is simulated.
 - Customer authentication is absent.
-- Stock is not restored after failed or expired payments or refunds in the local model.
+- Stock is not restored after refunds.
 - No delivery charge is calculated.
 - No payment ledger or accounting settlement is modeled.
 - No partial refund or exchange flow exists.

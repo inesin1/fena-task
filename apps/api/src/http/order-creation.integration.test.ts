@@ -16,7 +16,7 @@ postgresFixture(
         const [{ blocked }] = await prisma.$queryRaw<[{ blocked: number }]>`
         SELECT count(*)::integer AS "blocked"
         FROM pg_stat_activity
-        WHERE "wait_event_type" = 'Lock' AND "query" LIKE '%UPDATE "Product"%'
+        WHERE "wait_event_type" = 'Lock' AND "query" LIKE '%FROM "Product"%FOR NO KEY UPDATE%'
       `
         if (blocked) return
         await new Promise((resolve) => setTimeout(resolve, 20))
@@ -68,11 +68,11 @@ postgresFixture(
       ).resolves.toBe(3)
     })
 
-    it('should roll back the created order when stock runs out before the stock update', async () => {
+    it('should reject the order when stock runs out while it waits for the product lock', async () => {
       const prisma = getPrisma()
       const productId = await createProduct({ inStock: 1 })
 
-      // NO KEY UPDATE lets the order and its items be written, then blocks the stock update.
+      // Hold the product lock so order creation waits before reserving stock.
       const { request } = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${productId} FOR NO KEY UPDATE`
         const request = order(productId)
@@ -113,6 +113,7 @@ postgresFixture(
       expect(await details.json()).toMatchObject({
         subtotalMinor: 2000,
         vatMinor: 400,
+        vatRateBasisPoints: 2000,
         totalMinor: 2400,
         items: [
           {
@@ -123,6 +124,29 @@ postgresFixture(
           },
         ],
       })
+    })
+
+    it('should create one order for concurrent requests with the same key', async () => {
+      const prisma = getPrisma()
+      const productId = await createProduct({ inStock: 5 })
+      const body = { email: customerEmail, items: [{ productId, quantity: 2 }] }
+
+      const responses = await Promise.all([
+        post('/orders', body, 'checkout-1'),
+        post('/orders', body, 'checkout-1'),
+      ])
+      const other = await post('/orders', body, 'checkout-2')
+
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 201])
+      const [first, second] = await Promise.all(
+        responses.map((response) => response.json()),
+      )
+      expect(second).toEqual(first)
+      expect(first).not.toHaveProperty('idempotencyKey')
+      expect(other.status).toBe(201)
+      await expect(
+        prisma.product.findUniqueOrThrow({ where: { id: productId } }),
+      ).resolves.toMatchObject({ inStock: 1 })
     })
   },
 )

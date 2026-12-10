@@ -20,11 +20,26 @@ export async function expirePendingOrders(
     select: { id: true, customerId: true },
   })
   if (expired.length === 0) return 0
+  const expiredIds = expired.map(({ id }) => id)
 
   await tx.payment.updateMany({
-    where: { orderId: { in: expired.map(({ id }) => id) }, status: 'pending' },
+    where: { orderId: { in: expiredIds }, status: 'pending' },
     data: { status: 'expired', completedAt: now, updatedAt: now },
   })
+
+  // Return reserved stock, locking products in the same order as order creation.
+  const released = await tx.orderItem.groupBy({
+    by: ['productId'],
+    where: { orderId: { in: expiredIds }, reservedQuantity: { gt: 0 } },
+    _sum: { reservedQuantity: true },
+    orderBy: { productId: 'asc' },
+  })
+  for (const { productId, _sum } of released) {
+    await tx.product.update({
+      where: { id: productId },
+      data: { inStock: { increment: _sum.reservedQuantity ?? 0 } },
+    })
+  }
 
   const abandoned = new Map<string, number>()
   for (const { customerId } of expired) {

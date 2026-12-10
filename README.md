@@ -38,6 +38,8 @@ npm run dev
 - Web application: `http://localhost:5173`
 - API: `http://localhost:3001`
 
+`npm run dev` runs the background workers inside the API process. To run them as a separate process, set `RUN_WORKERS=false` for the API and start `npm run dev:worker -w @fena/api` (or `start:worker` after a build).
+
 ```text
 apps/
   api/       Express, TypeScript, Prisma, background workers
@@ -58,6 +60,7 @@ All variables live in the root `.env`. `.env.example` contains working local def
 | `API_PORT` | `3001` | API port. |
 | `WEB_ORIGIN` | `http://localhost:5173` | Origin allowed by CORS. |
 | `VITE_API_URL` | `http://localhost:3001` | API base URL used by the web application. |
+| `RUN_WORKERS` | `true` | Set to `false` to run the API without the background workers. |
 | `EXPIRATION_INTERVAL_MS` | `5000` | Delay between expiration scans. |
 | `NOTIFICATION_INTERVAL_MS` | `5000` | Delay between email outbox scans. |
 | `EMAIL_FAILURE_MODE` | `success` | Simulated email result: `success`, `temporary` or `permanent`. |
@@ -92,8 +95,8 @@ End-to-end tests need a migrated and seeded database. Playwright starts the API 
 
 | Layer | Tool | What it covers |
 |---|---|---|
-| Unit | Vitest | Discount and VAT rounding, line allocation, GB and IE VAT, coupon eligibility, quantity and stock validation, retry delays. |
-| Integration | Vitest + PostgreSQL | Concurrent payments and refunds, coupon ownership and expiry, oversell prevention, rollback after a failed stock update, backorders, expiration, email retries and failures, immutable snapshots, customer counters. |
+| Unit | Vitest | Discount and VAT rounding, line allocation, GB and IE VAT, coupon eligibility, quantity and stock validation, email content, retry delays. |
+| Integration | Vitest + PostgreSQL | Concurrent payments and refunds, idempotent order creation, coupon ownership and expiry, oversell prevention, stock checks under row locks, backorders, expiration and stock release, email retries and failures, immutable snapshots, customer counters. |
 | UI | React Testing Library | Checkout preview and order creation, coupon apply, rejection and category hold, actions available for each order status. |
 | End-to-end | Playwright | Create, review totals, pay and refund an order on desktop and mobile. |
 
@@ -114,7 +117,7 @@ The 27-inch Monitor allows backorders. The other products have limited stock.
 4. Simulate a failed payment (the order stays pending) or a successful one (the order becomes `paid` and a confirmation email is queued).
 5. Refund a paid order in full.
 
-The API log prints each simulated confirmation email. Set `EMAIL_FAILURE_MODE=temporary` to watch retries in the `Notification` table.
+The API log prints each simulated confirmation email with its order lines, discount, VAT and total. Set `EMAIL_FAILURE_MODE=temporary` to watch retries in the `Notification` table.
 
 ## API
 
@@ -133,7 +136,7 @@ The API log prints each simulated confirmation email. Set `EMAIL_FAILURE_MODE=te
 
 Errors use one shape: `{ "error": { "code": "INVALID_COUPON", "message": "..." } }`. Status codes: 400 for invalid input, 404 for unknown resources, 409 for state and business conflicts, 422 for orders that cannot be calculated.
 
-Payment and refund requests return 201 for a new operation and 200 for a replay. A payment request may send an `Idempotency-Key` header; repeating it with the same result replays the stored attempt, and reusing it with a different result returns 409. The web application sends a new key for each click and reuses it for automatic retries.
+Order, payment and refund requests return 201 for a new operation and 200 for a replay. Order and payment requests may send an `Idempotency-Key` header. Repeating an order request with the same key returns the original order. Repeating a payment with the same key and result replays the stored attempt, and reusing the key with a different result returns 409. A failed payment for an already paid order also returns 409. The web application sends a new key for each click and reuses it for automatic retries.
 
 ## Project structure
 
@@ -165,7 +168,7 @@ Tests sit next to the code they cover. Prettier formats the repository: `npm run
 ```mermaid
 flowchart LR
   Browser["Browser<br/>React SPA"] -->|REST/JSON| API
-  subgraph Process["API process (Node.js)"]
+  subgraph Process["API process (Node.js), or a separate worker process"]
     API["Express API"]
     Expiration["Expiration worker"]
     Notifications["Notification worker"]
@@ -178,7 +181,7 @@ flowchart LR
 
 - **Order creation** validates the customer, products, stock and coupon, freezes prices, discounts and VAT in an order snapshot, and reserves stock in one transaction.
 - **Payment** locks the order, records the attempt and, on success, marks the order paid and inserts a confirmation row into the outbox in the same transaction. The endpoint does not wait for email delivery.
-- **Expiration worker** scans orders past `expiresAt` in batches of 100. Payment and expiration both condition their writes on the order state and the deadline, so only one of them can win.
+- **Expiration worker** scans orders past `expiresAt` in batches of 100 and returns their reserved stock. Payment and expiration both condition their writes on the order state and the deadline, so only one of them can win.
 - **Notification worker** claims an outbox row, sends the email from the order snapshot and records the result. Temporary failures retry up to five times with exponential backoff from 30 seconds. Permanent failures are recorded as `failed`. Email failures never change the order.
 - **Refund** locks the order and moves it from `paid` to `refunded` with a refund record in one transaction.
 
@@ -186,7 +189,7 @@ flowchart LR
 |---|---|
 | REST API, validation, order, payment and refund logic | Implemented |
 | PostgreSQL with constraints, migrations and seed | Implemented |
-| Expiration scheduler | Implemented as an in-process polling worker |
+| Expiration scheduler | Implemented as a polling worker, in the API process or separately (`src/worker.ts`) |
 | Durable email outbox with retries and leases | Implemented in PostgreSQL |
 | Payment provider | Simulated by the request body |
 | Email provider | Simulated, with configurable failures |
@@ -236,12 +239,12 @@ flowchart LR
 - **Prisma** for a typed schema and migrations. Raw SQL is used where locking semantics must be explicit.
 - **Express and Zod** keep the HTTP layer small. Business rules live in `apps/api/src/orders`, outside the routes.
 - **Integer minor units** with half-up rounding. Discounts and VAT are allocated to lines by largest remainder, so line amounts always add up to order totals.
-- **Immutable snapshots.** Prices, coupon and VAT are copied into the order at creation, so later product changes do not change orders or confirmation emails.
-- **Stock is reserved at order creation**, in product ID order to avoid deadlocks. A paid order can never fail for lack of stock. The trade-off is that unpaid orders hold stock (see limitations).
+- **Immutable snapshots.** Prices, coupon, VAT amounts and the VAT rate are copied into the order at creation, so later product or rate changes do not change orders or confirmation emails.
+- **Stock is reserved at order creation** under row locks, in product ID order to avoid deadlocks. A paid order can never fail for lack of stock. Each line records how many units it took from stock, and expiration returns exactly that amount, including the in-stock part of a backorder.
 - **Server-side preview.** `POST /orders/preview` runs the same validation and calculation as creation without saving anything. The UI never duplicates pricing rules.
 - **Transactional outbox in PostgreSQL** instead of a broker locally. The confirmation row commits atomically with the payment, so there is no dual write and no lost email.
 - **At-least-once email delivery** with leases. A crashed worker's claim is recovered after 60 seconds, so the provider must deduplicate by notification ID.
-- **Polling workers** locally. They survive restarts because all state is in the database, and they are safe to run in several instances.
+- **Polling workers** locally. They survive restarts because all state is in the database, they are safe to run in several instances, and they can run in the API process or as a separate worker process.
 - **TanStack Query** in the web application for caching, polling of pending orders and retries. It does not retry client errors.
 - **npm workspaces** with a shared types package to keep API and UI contracts in sync without a code generator.
 
@@ -254,15 +257,14 @@ The full list is in the [domain model](docs/DOMAIN_MODEL.md#assumptions). The ma
 - A coupon belongs to one customer and must not be expired. A category coupon discounts only matching items and needs at least one of them in the order. Unknown, foreign and expired codes return the same error, so other customers' codes cannot be probed.
 - Products that allow backorders consume available stock first and never push stock below zero.
 - An order expires 10 minutes after creation. Failed attempts can be retried until then.
-- Only full refunds of paid orders are supported. A refund does not restore stock.
+- Only full refunds of paid orders are supported. A refund does not restore stock: it returns money, not goods, and restocking belongs to a returns flow.
 - Successful payment increments the customer's `completedOrdersCount`, expiration increments `abandonedOrdersCount`, and a refund decrements `completedOrdersCount`.
 
 ## Known limitations
 
 - No authentication: anyone who knows an email or order ID can view and act on orders.
 - Payment, refund and email providers are simulated.
-- Workers run inside the API process locally.
-- Stock is not restored after expiration, failed payments or refunds. That needs an agreed inventory and returns policy.
+- Stock is not restored after refunds. That needs an agreed returns policy.
 - The web application polls for status changes instead of receiving pushes.
 - Notification delivery status is not exposed through the API. It can be inspected with `npm run db:studio`.
 - No delivery charges, tax exemptions or currency conversion.
@@ -272,13 +274,13 @@ The full list is in the [domain model](docs/DOMAIN_MODEL.md#assumptions). The ma
 Before a production launch:
 
 1. **Security:** customer authentication and authorization on every order endpoint, rate limiting, HTTPS only, a strict CORS origin and dependency scanning.
-2. **Process split:** run the workers as a separate deployment from the same codebase. Trigger expiration from a scheduler and move email delivery to a queue fed by an outbox relay, with a dead-letter queue.
+2. **Process split:** deploy the existing worker entrypoint separately with `RUN_WORKERS=false` on the API. Trigger expiration from a scheduler and move email delivery to a queue fed by an outbox relay, with a dead-letter queue.
 3. **Real providers:** a payment provider with webhooks, signature verification and reconciliation, and an email provider using the notification ID for deduplication.
 4. **Database:** managed PostgreSQL with high availability, backups, point-in-time recovery and a connection pooler. Run `prisma migrate deploy` as a separate release step with backward-compatible migrations.
 5. **Observability:** structured JSON logs with request IDs, metrics and alerts for API latency and errors, overdue pending orders, outbox lag, failed notifications and dead-letter queue size, plus distributed tracing.
 6. **Delivery:** container images, a CI pipeline (type checks, unit, PostgreSQL integration and end-to-end tests), rolling deployments with readiness checks and graceful shutdown (already handled on `SIGTERM`).
 7. **Configuration:** secrets from a secrets manager instead of `.env`, and per-environment configuration.
-8. **Business rules to confirm:** stock restoration, refund processing time, and retention of customer data and email history.
+8. **Business rules to confirm:** restocking after refunds, refund processing time, and retention of customer data and email history.
 
 ## AI-assisted development
 

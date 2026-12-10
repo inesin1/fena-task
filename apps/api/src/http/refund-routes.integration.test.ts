@@ -61,7 +61,7 @@ postgresFixture(
       expect(await list.json()).toMatchObject({
         total: 1,
         pages: 1,
-        orders: [{ id: orderId }],
+        items: [{ id: orderId }],
       })
     })
   },

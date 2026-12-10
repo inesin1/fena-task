@@ -17,6 +17,7 @@ function mockDatabase() {
       }),
     },
     product: {
+      update: vi.fn(),
       findMany: vi.fn().mockResolvedValue([
         {
           id: 'desk',
@@ -46,7 +47,9 @@ function mockDatabase() {
     },
     order: { create: vi.fn().mockResolvedValue({ id: 'order-1' }) },
     payment: { create: vi.fn() },
-    $executeRaw: vi.fn().mockResolvedValue(1),
+    $queryRaw: vi
+      .fn()
+      .mockResolvedValue([{ inStock: 1, allowSellingWhenOutOfStock: true }]),
   }
   const $transaction = vi.fn((run: (transaction: typeof tx) => unknown) =>
     run(tx),
@@ -84,7 +87,7 @@ describe('createOrder', () => {
     expect($transaction).not.toHaveBeenCalled()
   })
 
-  it('discounts matching items in a mixed cart and updates stock in product ID order', async () => {
+  it('should discount matching items and reserve stock in product ID order', async () => {
     const { database, tx } = mockDatabase()
     const createdAt = new Date('2026-12-08T12:00:00Z')
 
@@ -101,18 +104,21 @@ describe('createOrder', () => {
         subtotalMinor: 20,
         discountMinor: 1,
         vatMinor: 4,
+        vatRateBasisPoints: 2000,
         totalMinor: 23,
         items: {
           create: [
             expect.objectContaining({
               productId: 'desk',
               quantity: 2,
+              reservedQuantity: 1,
               lineDiscountMinor: 1,
               lineTotalMinor: 11,
             }),
             expect.objectContaining({
               productId: 'camera',
               quantity: 1,
+              reservedQuantity: 1,
               lineDiscountMinor: 0,
               lineTotalMinor: 12,
             }),
@@ -120,13 +126,15 @@ describe('createOrder', () => {
         },
       }),
       include: { items: true },
+      omit: { idempotencyKey: true },
     })
-    const stockUpdates = tx.$executeRaw.mock.calls.map(
-      ([, quantity, productId]) => ({ quantity, productId }),
-    )
-    expect(stockUpdates).toEqual([
-      { quantity: 1, productId: 'camera' },
-      { quantity: 2, productId: 'desk' },
+    expect(tx.$queryRaw.mock.calls.map(([, productId]) => productId)).toEqual([
+      'camera',
+      'desk',
+    ])
+    expect(tx.product.update.mock.calls).toEqual([
+      [{ where: { id: 'camera' }, data: { inStock: { decrement: 1 } } }],
+      [{ where: { id: 'desk' }, data: { inStock: { decrement: 1 } } }],
     ])
   })
 
@@ -149,7 +157,7 @@ describe('createOrder', () => {
       createOrder(database, { email, items: [{ ...desk, quantity: 3 }] }),
     ).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' })
     expect(tx.order.create).not.toHaveBeenCalled()
-    expect(tx.$executeRaw).not.toHaveBeenCalled()
+    expect(tx.$queryRaw).not.toHaveBeenCalled()
   })
 
   it('should reject a coupon that does not belong to the customer', async () => {
@@ -228,16 +236,18 @@ describe('createOrder', () => {
     expect(tx.order.create).not.toHaveBeenCalled()
   })
 
-  it('rejects the transaction when stock is no longer available at the update', async () => {
+  it('should reject the order when locked stock is no longer available', async () => {
     const { database, tx } = mockDatabase()
-    tx.$executeRaw.mockResolvedValueOnce(0)
+    tx.$queryRaw.mockResolvedValueOnce([
+      { inStock: 0, allowSellingWhenOutOfStock: false },
+    ])
 
     await expect(
       createOrder(database, { email, items: [desk] }),
     ).rejects.toMatchObject({
       code: 'INSUFFICIENT_STOCK',
     })
-    expect(tx.payment.create).not.toHaveBeenCalled()
+    expect(tx.order.create).not.toHaveBeenCalled()
   })
 
   it('rejects a line subtotal that cannot fit in a PostgreSQL integer', async () => {
@@ -287,7 +297,7 @@ describe('previewOrder', () => {
     expect(preview).not.toHaveProperty('customerId')
     expect($transaction).not.toHaveBeenCalled()
     expect(tx.order.create).not.toHaveBeenCalled()
-    expect(tx.$executeRaw).not.toHaveBeenCalled()
+    expect(tx.$queryRaw).not.toHaveBeenCalled()
   })
 
   it('should reject an expired coupon', async () => {

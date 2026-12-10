@@ -62,7 +62,7 @@ postgresFixture(
           () => new Date(cutoff.getTime() + 30_000),
         )
         expect(retry.send).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ orderId }),
+          expect.objectContaining({ id: orderId }),
           id,
         )
         await expect(
@@ -94,7 +94,7 @@ postgresFixture(
 
       expect(send).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          orderId,
+          id: orderId,
           customerEmail,
           totalMinor: 600,
           items: [

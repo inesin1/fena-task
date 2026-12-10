@@ -25,11 +25,10 @@ function roundPositiveBigIntRatio(
   return Number(quotient)
 }
 
-function getVatRateBasisPoints(country: DeliveryCountry): number {
-  if (country === 'GB') return 2000
-  if (country === 'IE') return 2300
-  throw new Error(`Unsupported delivery country: ${country}`)
-}
+export const vatRateBasisPoints = {
+  GB: 2000,
+  IE: 2300,
+} satisfies { [country in DeliveryCountry]: number }
 
 export function calculateOrderTotals(
   subtotalMinor: number,
@@ -63,7 +62,7 @@ export function calculateOrderTotals(
   )
   const netMinor = subtotalMinor - discountMinor
   const vatMinor = roundPositiveBigIntRatio(
-    BigInt(netMinor) * BigInt(getVatRateBasisPoints(country)),
+    BigInt(netMinor) * BigInt(vatRateBasisPoints[country]),
     10000n,
   )
   const totalMinor = netMinor + vatMinor

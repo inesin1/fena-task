@@ -3,9 +3,11 @@ import type {
   PrismaClient,
 } from '../../generated/prisma/client.js'
 import { expirePendingOrders } from './expire-orders.js'
-import { lockOrder, OrderActionError } from './order-state.js'
-
-const paymentOmit = { idempotencyKey: true } as const
+import {
+  idempotencyKeyOmit,
+  lockOrder,
+  OrderActionError,
+} from './order-state.js'
 
 export async function payOrder(
   prisma: PrismaClient,
@@ -19,7 +21,7 @@ export async function payOrder(
     if (idempotencyKey !== undefined) {
       const payment = await tx.payment.findUnique({
         where: { orderId_idempotencyKey: { orderId: id, idempotencyKey } },
-        omit: paymentOmit,
+        omit: idempotencyKeyOmit,
       })
       if (payment) {
         if (payment.simulatedResult !== simulatedResult) {
@@ -32,12 +34,11 @@ export async function payOrder(
       }
     }
 
-    if (order.status === 'refunded')
-      throw new OrderActionError('ORDER_NOT_PENDING', 'Order is not pending')
-    if (order.paymentStatus === 'succeeded') {
+    // A repeated successful payment is a replay; anything else is a conflict.
+    if (order.status === 'paid' && simulatedResult === 'success') {
       const payment = await tx.payment.findFirstOrThrow({
         where: { orderId: id, status: 'succeeded' },
-        omit: paymentOmit,
+        omit: idempotencyKeyOmit,
       })
       return { payment, order, idempotent: true }
     }
@@ -69,7 +70,7 @@ export async function payOrder(
         ? await tx.payment.update({
             where: { id: previous.id },
             data,
-            omit: paymentOmit,
+            omit: idempotencyKeyOmit,
           })
         : await tx.payment.create({
             data: {
@@ -77,7 +78,7 @@ export async function payOrder(
               orderId: id,
               attemptNumber: (previous?.attemptNumber ?? 0) + 1,
             },
-            omit: paymentOmit,
+            omit: idempotencyKeyOmit,
           })
     if (status === 'failed') return { payment, order, idempotent: false }
 
@@ -90,6 +91,7 @@ export async function payOrder(
       },
       data: { status: 'paid', paymentStatus: 'succeeded', paidAt: now },
       include: { items: true },
+      omit: idempotencyKeyOmit,
     })
     await tx.customer.update({
       where: { id: order.customerId },

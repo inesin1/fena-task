@@ -22,7 +22,8 @@ export const api = {
     request<ValidatedCoupon>('/coupons/validate', body),
   previewOrder: (body: CreateOrderRequest) =>
     request<OrderPreview>('/orders/preview', body),
-  createOrder: (body: CreateOrderRequest) => request<Order>('/orders', body),
+  createOrder: (body: CreateOrderRequest, idempotencyKey: string) =>
+    request<Order>('/orders', body, idempotencyKey),
   orders: (params: { page: number; limit: number; customerEmail: string }) => {
     const query = new URLSearchParams({
       page: String(params.page),

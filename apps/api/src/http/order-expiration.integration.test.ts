@@ -4,7 +4,15 @@ import { postgresFixture } from './testing/postgres-fixture.js'
 
 postgresFixture(
   'order expiration with PostgreSQL',
-  ({ getPrisma, get, post, createOrder, getCustomerCounts }) => {
+  ({
+    getPrisma,
+    get,
+    post,
+    createOrder,
+    createProduct,
+    getCustomerCounts,
+    customerEmail,
+  }) => {
     it('commits expiration before returning conflict, including after a failed attempt', async () => {
       const prisma = getPrisma()
       for (const failFirst of [false, true]) {
@@ -111,6 +119,53 @@ postgresFixture(
       await expect(expireOverdueOrders(prisma, deadline)).resolves.toEqual({
         expiredCount: 0,
       })
+    })
+
+    it('should return reserved stock, including partial backorders, on expiration', async () => {
+      const prisma = getPrisma()
+      const regularId = await createProduct({ inStock: 3 })
+      const backorderId = await createProduct({
+        inStock: 2,
+        allowSellingWhenOutOfStock: true,
+      })
+      const created = await post('/orders', {
+        email: customerEmail,
+        items: [
+          { productId: regularId, quantity: 2 },
+          { productId: backorderId, quantity: 5 },
+        ],
+      })
+      const { id } = (await created.json()) as { id: string }
+      const deadline = new Date('2000-01-01T00:00:00.000Z')
+      await prisma.order.update({
+        where: { id },
+        data: { expiresAt: deadline },
+      })
+
+      await expect(
+        prisma.orderItem.findMany({
+          where: { orderId: id },
+          select: { productId: true, reservedQuantity: true },
+        }),
+      ).resolves.toEqual(
+        expect.arrayContaining([
+          { productId: regularId, reservedQuantity: 2 },
+          { productId: backorderId, reservedQuantity: 2 },
+        ]),
+      )
+      await expireOverdueOrders(prisma, deadline)
+      await expireOverdueOrders(prisma, deadline)
+
+      const stock = await prisma.product.findMany({
+        where: { id: { in: [regularId, backorderId] } },
+        select: { id: true, inStock: true },
+      })
+      expect(stock).toEqual(
+        expect.arrayContaining([
+          { id: regularId, inStock: 3 },
+          { id: backorderId, inStock: 2 },
+        ]),
+      )
     })
   },
 )

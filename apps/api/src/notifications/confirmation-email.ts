@@ -1,19 +1,52 @@
-import type { OrderCurrency } from '@fena/shared'
+import type { DeliveryCountry, OrderCurrency } from '@fena/shared'
 
 export interface ConfirmationEmailSnapshot {
-  orderId: string
+  id: string
   customerEmail: string
+  deliveryCountry: DeliveryCountry
   currency: OrderCurrency
   subtotalMinor: number
   discountMinor: number
+  couponCode: string | null
+  couponPercentage: number | null
   vatMinor: number
+  vatRateBasisPoints: number
   totalMinor: number
   items: Array<{
     productName: string
     quantity: number
     unitPriceMinor: number
-    lineTotalMinor: number
+    lineSubtotalMinor: number
   }>
+}
+
+const moneyFormats = {
+  GBP: new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }),
+  EUR: new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }),
+}
+
+export function renderConfirmationEmail(order: ConfirmationEmailSnapshot) {
+  const money = (minor: number) =>
+    moneyFormats[order.currency].format(minor / 100)
+  const discount = order.couponCode
+    ? [
+        `Discount (${order.couponCode}, ${order.couponPercentage}%): -${money(order.discountMinor)}`,
+      ]
+    : []
+  const text = [
+    `Thank you for your order ${order.id}.`,
+    '',
+    ...order.items.map(
+      (item) =>
+        `${item.quantity} x ${item.productName} @ ${money(item.unitPriceMinor)}: ${money(item.lineSubtotalMinor)}`,
+    ),
+    '',
+    `Subtotal: ${money(order.subtotalMinor)}`,
+    ...discount,
+    `VAT (${order.deliveryCountry} ${order.vatRateBasisPoints / 100}%): ${money(order.vatMinor)}`,
+    `Total paid: ${money(order.totalMinor)}`,
+  ].join('\n')
+  return { subject: `Order ${order.id} confirmed`, text }
 }
 
 export interface ConfirmationEmailProvider {
@@ -60,8 +93,9 @@ export class SimulatedEmailProvider implements ConfirmationEmailProvider {
         this.failure === 'temporary',
       )
     }
+    const { subject, text } = renderConfirmationEmail(snapshot)
     console.info(
-      `Simulated confirmation email ${deliveryId} sent to ${snapshot.customerEmail} for order ${snapshot.orderId}`,
+      `Simulated email ${deliveryId} to ${snapshot.customerEmail}\nSubject: ${subject}\n\n${text}`,
     )
   }
 }

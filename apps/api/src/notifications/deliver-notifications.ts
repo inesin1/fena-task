@@ -39,27 +39,7 @@ export async function processPendingNotifications(
     if (notification === 'exhausted') continue
 
     const { id, attemptCount, order } = notification
-    const failure = await sendConfirmation(
-      provider,
-      {
-        orderId: order.id,
-        customerEmail: order.customerEmail,
-        currency: order.currency,
-        subtotalMinor: order.subtotalMinor,
-        discountMinor: order.discountMinor,
-        vatMinor: order.vatMinor,
-        totalMinor: order.totalMinor,
-        items: order.items.map(
-          ({ productName, quantity, unitPriceMinor, lineTotalMinor }) => ({
-            productName,
-            quantity,
-            unitPriceMinor,
-            lineTotalMinor,
-          }),
-        ),
-      },
-      id,
-    )
+    const failure = await sendConfirmation(provider, order, id)
 
     const now = clock()
     const retry = failure?.temporary && attemptCount < MAX_ATTEMPTS

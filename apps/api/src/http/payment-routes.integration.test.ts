@@ -66,5 +66,20 @@ postgresFixture(
         completedOrdersCount: before.completedOrdersCount + 1,
       })
     })
+
+    it('should reject a failed payment for a paid order', async () => {
+      const orderId = await createOrder()
+      const path = `/orders/${orderId}/payments`
+      expect((await post(path, { simulatedResult: 'success' })).status).toBe(
+        201,
+      )
+
+      const response = await post(path, { simulatedResult: 'failure' })
+
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({
+        error: { code: 'ORDER_NOT_PENDING' },
+      })
+    })
   },
 )

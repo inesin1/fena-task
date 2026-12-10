@@ -18,7 +18,16 @@ export function createCatalogRouter(prisma: PrismaClient) {
 
   router.get('/customers', async (request, response) => {
     const { email } = parseRequest(customerQuery, request.query)
-    const customer = await prisma.customer.findUnique({ where: { email } })
+    const customer = await prisma.customer.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        deliveryCountry: true,
+        orderCurrency: true,
+      },
+    })
     if (!customer) {
       throw new ApiHttpError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found')
     }

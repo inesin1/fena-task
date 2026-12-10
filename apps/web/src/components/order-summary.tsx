@@ -1,8 +1,6 @@
 import type { OrderPreview } from '@fena/shared'
 import { formatMoney } from '../lib/format'
 
-const vatRates = { GB: 20, IE: 23 }
-
 export function TotalsTable({ order }: { order: OrderPreview }) {
   const { currency } = order
   return (
@@ -26,7 +24,7 @@ export function TotalsTable({ order }: { order: OrderPreview }) {
       <dt>
         VAT{' '}
         <span className="muted">
-          ({order.deliveryCountry} {vatRates[order.deliveryCountry]}%)
+          ({order.deliveryCountry} {order.vatRateBasisPoints / 100}%)
         </span>
       </dt>
       <dd>{formatMoney(order.vatMinor, currency)}</dd>

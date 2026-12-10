@@ -75,6 +75,7 @@ export interface OrderPreview {
   subtotalMinor: number
   discountMinor: number
   vatMinor: number
+  vatRateBasisPoints: number
   totalMinor: number
   couponCode: string | null
   couponPercentage: number | null

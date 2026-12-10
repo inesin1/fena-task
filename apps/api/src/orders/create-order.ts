@@ -1,6 +1,11 @@
-import type { Prisma, PrismaClient } from '../../generated/prisma/client.js'
-import { allocateWholeAmount, calculateOrderTotals } from './calculations.js'
+import { Prisma, type PrismaClient } from '../../generated/prisma/client.js'
+import {
+  allocateWholeAmount,
+  calculateOrderTotals,
+  vatRateBasisPoints,
+} from './calculations.js'
 import { findValidCoupon } from './coupons.js'
+import { idempotencyKeyOmit } from './order-state.js'
 import type { CreateOrderInput, OrderItemInput } from './types.js'
 import { OrderCreationError } from './types.js'
 
@@ -42,7 +47,7 @@ async function prepareOrder(
   items: OrderItemInput[],
 ) {
   const customer = await tx.customer.findUnique({
-    where: { email: input.email.trim().toLowerCase() },
+    where: { email: input.email },
   })
   if (!customer) {
     throw new OrderCreationError(
@@ -179,6 +184,7 @@ async function prepareOrder(
     subtotalMinor: totals.subtotalMinor,
     discountMinor: totals.discountMinor,
     vatMinor: totals.vatMinor,
+    vatRateBasisPoints: vatRateBasisPoints[country],
     totalMinor: totals.totalMinor,
     couponCode: coupon?.code ?? null,
     couponPercentage: coupon?.discountPercentage ?? null,
@@ -211,59 +217,111 @@ export async function previewOrder(
   return preview
 }
 
+// Locks products in ID order so concurrent orders cannot deadlock.
+async function reserveStock(
+  tx: Prisma.TransactionClient,
+  items: OrderItemInput[],
+) {
+  const reserved = new Map<string, number>()
+  const byProductId = [...items].sort((left, right) =>
+    left.productId < right.productId ? -1 : 1,
+  )
+  for (const { productId, quantity } of byProductId) {
+    const [product] = await tx.$queryRaw<
+      { inStock: number; allowSellingWhenOutOfStock: boolean }[]
+    >`
+      SELECT "inStock", "allowSellingWhenOutOfStock"
+      FROM "Product"
+      WHERE "id" = ${productId}
+      FOR NO KEY UPDATE
+    `
+    if (!product) {
+      throw new OrderCreationError(
+        'UNKNOWN_PRODUCT',
+        `Unknown product: ${productId}`,
+      )
+    }
+    if (!product.allowSellingWhenOutOfStock && product.inStock < quantity) {
+      throw new OrderCreationError(
+        'INSUFFICIENT_STOCK',
+        `Insufficient stock for product ${productId}`,
+      )
+    }
+    // Backorders take what is left and never push stock below zero.
+    const taken = Math.min(product.inStock, quantity)
+    if (taken) {
+      await tx.product.update({
+        where: { id: productId },
+        data: { inStock: { decrement: taken } },
+      })
+    }
+    reserved.set(productId, taken)
+  }
+  return reserved
+}
+
+function findOrderByKey(
+  db: Prisma.TransactionClient,
+  email: string,
+  idempotencyKey: string,
+) {
+  return db.order.findFirst({
+    where: { customerEmail: email, idempotencyKey },
+    include: { items: true },
+    omit: idempotencyKeyOmit,
+  })
+}
+
 export async function createOrder(
   prisma: PrismaClient,
   input: CreateOrderInput,
   now = new Date(),
 ) {
   const items = mergeOrderItemInputs(input.items)
+  const { idempotencyKey } = input
 
-  return prisma.$transaction(async (tx) => {
-    const { items: orderItems, ...snapshot } = await prepareOrder(
-      tx,
-      input,
-      items,
-    )
-    const order = await tx.order.create({
-      data: {
-        ...snapshot,
-        createdAt: now,
-        expiresAt: new Date(now.getTime() + 10 * 60 * 1000),
-        items: { create: orderItems },
-      },
-      include: { items: true },
-    })
-
-    // Lock products in the same order across transactions.
-    const stockItems = [...items].sort((left, right) =>
-      left.productId < right.productId
-        ? -1
-        : Number(left.productId > right.productId),
-    )
-    for (const { productId, quantity } of stockItems) {
-      const updated = await tx.$executeRaw`
-        UPDATE "Product"
-        SET "inStock" = GREATEST("inStock" - ${quantity}::integer, 0),
-            "updatedAt" = CURRENT_TIMESTAMP
-        WHERE "id" = ${productId}
-          AND ("allowSellingWhenOutOfStock" OR "inStock" >= ${quantity}::integer)
-      `
-      if (updated !== 1) {
-        throw new OrderCreationError(
-          'INSUFFICIENT_STOCK',
-          `Insufficient stock for product ${productId}`,
-        )
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (idempotencyKey) {
+        const existing = await findOrderByKey(tx, input.email, idempotencyKey)
+        if (existing) return { order: existing, idempotent: true }
       }
-    }
 
-    await tx.payment.create({
-      data: {
-        orderId: order.id,
-        status: 'pending',
-        attemptNumber: 1,
-      },
+      const { items: orderItems, ...snapshot } = await prepareOrder(
+        tx,
+        input,
+        items,
+      )
+      const reserved = await reserveStock(tx, items)
+      const order = await tx.order.create({
+        data: {
+          ...snapshot,
+          idempotencyKey,
+          createdAt: now,
+          expiresAt: new Date(now.getTime() + 10 * 60 * 1000),
+          items: {
+            create: orderItems.map((item) => ({
+              ...item,
+              reservedQuantity: reserved.get(item.productId) ?? 0,
+            })),
+          },
+        },
+        include: { items: true },
+        omit: idempotencyKeyOmit,
+      })
+      await tx.payment.create({
+        data: { orderId: order.id, status: 'pending', attemptNumber: 1 },
+      })
+      return { order, idempotent: false }
     })
-
-    return order
-  })
+  } catch (error) {
+    // A concurrent request with the same key committed first.
+    const duplicateKey =
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    if (!idempotencyKey || !duplicateKey) throw error
+    const existing = await findOrderByKey(prisma, input.email, idempotencyKey)
+    if (!existing) throw error
+    return { order: existing, idempotent: true }
+  }
 }

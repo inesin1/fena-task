@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { PrismaClient } from '../../generated/prisma/client.js'
 import {
   createOrder,
+  idempotencyKeyOmit,
   payOrder,
   previewOrder,
   refundOrder,
@@ -42,7 +43,7 @@ const orderListQuery = z
 const paymentBody = z.object({
   simulatedResult: z.enum(['success', 'failure']),
 })
-const paymentKey = z
+const idempotencyKey = z
   .string()
   .regex(/^[A-Za-z0-9._:-]{1,128}$/)
   .optional()
@@ -58,11 +59,14 @@ export function createOrdersRouter(prisma: PrismaClient) {
   })
 
   router.post('/', async (request, response) => {
-    const order = await createOrder(
-      prisma,
-      parseRequest(createOrderBody, request.body),
-    )
-    response.status(201).json(order)
+    const { order, idempotent } = await createOrder(prisma, {
+      ...parseRequest(createOrderBody, request.body),
+      idempotencyKey: parseRequest(
+        idempotencyKey,
+        request.headers['idempotency-key'],
+      ),
+    })
+    response.status(idempotent ? 200 : 201).json(order)
   })
 
   router.get('/', async (request, response) => {
@@ -76,6 +80,7 @@ export function createOrdersRouter(prisma: PrismaClient) {
         prisma.order.findMany({
           where,
           include: { items: true },
+          omit: idempotencyKeyOmit,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip: (page - 1) * limit,
           take: limit,
@@ -87,7 +92,6 @@ export function createOrdersRouter(prisma: PrismaClient) {
 
     response.json({
       items: orders,
-      orders,
       total,
       page,
       limit,
@@ -102,10 +106,11 @@ export function createOrdersRouter(prisma: PrismaClient) {
         items: true,
         payments: {
           orderBy: { attemptNumber: 'asc' },
-          omit: { idempotencyKey: true },
+          omit: idempotencyKeyOmit,
         },
         refunds: true,
       },
+      omit: idempotencyKeyOmit,
     })
     if (!order) {
       throw new ApiHttpError(404, 'ORDER_NOT_FOUND', 'Order not found')
@@ -115,7 +120,7 @@ export function createOrdersRouter(prisma: PrismaClient) {
 
   router.post('/:id/payments', async (request, response) => {
     const { simulatedResult } = parseRequest(paymentBody, request.body)
-    const key = parseRequest(paymentKey, request.headers['idempotency-key'])
+    const key = parseRequest(idempotencyKey, request.headers['idempotency-key'])
     const { idempotent, payment, order } = await payOrder(
       prisma,
       request.params.id,

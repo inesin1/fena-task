@@ -1,5 +1,9 @@
 import type { PrismaClient } from '../../generated/prisma/client.js'
-import { lockOrder, OrderActionError } from './order-state.js'
+import {
+  idempotencyKeyOmit,
+  lockOrder,
+  OrderActionError,
+} from './order-state.js'
 
 export async function refundOrder(prisma: PrismaClient, id: string) {
   return prisma.$transaction(async (tx) => {
@@ -18,6 +22,7 @@ export async function refundOrder(prisma: PrismaClient, id: string) {
       where: { id, status: 'paid', paymentStatus: 'succeeded' },
       data: { status: 'refunded', refundedAt: now },
       include: { items: true },
+      omit: idempotencyKeyOmit,
     })
     // A refunded order no longer counts as a completed purchase.
     await tx.customer.update({
