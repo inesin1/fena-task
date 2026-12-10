@@ -6,11 +6,11 @@ services:
       POSTGRES_USER: fena
       POSTGRES_PASSWORD: fena
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
       - fena-postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fena -d fena_orders"]
+      test: ['CMD-SHELL', 'pg_isready -U fena -d fena_orders']
       interval: 5s
       timeout: 5s
       retries: 10

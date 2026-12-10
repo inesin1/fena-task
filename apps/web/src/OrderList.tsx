@@ -1,26 +1,32 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { api } from "./api";
-import { formatDate, formatMoney } from "./format";
-import { ErrorMessage, StatusBadge } from "./ui";
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { api } from './api'
+import { formatDate, formatMoney } from './format'
+import { ErrorMessage, StatusBadge } from './ui'
 
-const limit = 10;
+const limit = 10
 
 interface OrderListProps {
-  customerEmail: string;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
+  customerEmail: string
+  selectedId: string | null
+  onSelect: (id: string) => void
 }
 
-export function OrderList({ customerEmail, selectedId, onSelect }: OrderListProps) {
-  const [page, setPage] = useState(1);
+export function OrderList({
+  customerEmail,
+  selectedId,
+  onSelect,
+}: OrderListProps) {
+  const [page, setPage] = useState(1)
   const orders = useQuery({
-    queryKey: ["orders", { customerEmail, page }],
+    queryKey: ['orders', { customerEmail, page }],
     queryFn: () => api.orders({ page, limit, customerEmail }),
     placeholderData: keepPreviousData,
     refetchInterval: (query) =>
-      query.state.data?.items.some((order) => order.status === "pending") ? 5000 : false,
-  });
+      query.state.data?.items.some((order) => order.status === 'pending')
+        ? 5000
+        : false,
+  })
 
   return (
     <section className="panel" aria-labelledby="orders-title">
@@ -30,14 +36,16 @@ export function OrderList({ customerEmail, selectedId, onSelect }: OrderListProp
       </div>
       {orders.isPending && <p className="hint">Loading orders…</p>}
       <ErrorMessage error={orders.error} />
-      {orders.data && !orders.data.total && <p className="hint">No orders yet.</p>}
+      {orders.data && !orders.data.total && (
+        <p className="hint">No orders yet.</p>
+      )}
 
       <ul className="order-list">
         {orders.data?.items.map((order) => (
           <li key={order.id}>
             <button
               type="button"
-              className={`order-row ${order.id === selectedId ? "order-row-selected" : ""}`}
+              className={`order-row ${order.id === selectedId ? 'order-row-selected' : ''}`}
               aria-pressed={order.id === selectedId}
               onClick={() => onSelect(order.id)}
             >
@@ -78,5 +86,5 @@ export function OrderList({ customerEmail, selectedId, onSelect }: OrderListProp
         </nav>
       )}
     </section>
-  );
+  )
 }

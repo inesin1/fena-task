@@ -45,7 +45,8 @@ export function Checkout({ customer, onOrderCreated }: CheckoutProps) {
   // Category coupons stay applied but only count once the cart has a matching item.
   const hasCouponItem =
     products.data?.some(
-      (product) => cart.has(product.id) && product.category === coupon?.category,
+      (product) =>
+        cart.has(product.id) && product.category === coupon?.category,
     ) ?? false
   const couponApplies =
     coupon != null && (coupon.category == null || hasCouponItem)

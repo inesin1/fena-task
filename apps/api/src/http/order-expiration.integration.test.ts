@@ -1,81 +1,116 @@
-import { expect, it } from "vitest";
-import { expireOverdueOrders } from "../orders/index.js";
-import { postgresFixture } from "./testing/postgres-fixture.js";
+import { expect, it } from 'vitest'
+import { expireOverdueOrders } from '../orders/index.js'
+import { postgresFixture } from './testing/postgres-fixture.js'
 
-postgresFixture("order expiration with PostgreSQL", ({ getPrisma, get, post, createOrder, getCustomerCounts }) => {
-  it("commits expiration before returning conflict, including after a failed attempt", async () => {
-    const prisma = getPrisma();
-    for (const failFirst of [false, true]) {
-      const orderId = await createOrder();
-      const before = await getCustomerCounts();
-      const path = `/orders/${orderId}/payments`;
-      if (failFirst) expect((await post(path, { simulatedResult: "failure" })).status).toBe(201);
-      await prisma.order.update({ where: { id: orderId }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+postgresFixture(
+  'order expiration with PostgreSQL',
+  ({ getPrisma, get, post, createOrder, getCustomerCounts }) => {
+    it('commits expiration before returning conflict, including after a failed attempt', async () => {
+      const prisma = getPrisma()
+      for (const failFirst of [false, true]) {
+        const orderId = await createOrder()
+        const before = await getCustomerCounts()
+        const path = `/orders/${orderId}/payments`
+        if (failFirst)
+          expect(
+            (await post(path, { simulatedResult: 'failure' })).status,
+          ).toBe(201)
+        await prisma.order.update({
+          where: { id: orderId },
+          data: { expiresAt: new Date(Date.now() - 60_000) },
+        })
 
-      const expired = await post(path, { simulatedResult: "success" });
-      expect(expired.status).toBe(409);
-      expect(await expired.json()).toMatchObject({ error: { code: "ORDER_EXPIRED" } });
-      const details = await get(`/orders/${orderId}`);
-      expect(await details.json()).toMatchObject({
-        status: "expired",
-        paymentStatus: "expired",
-        payments: [{ status: failFirst ? "failed" : "expired" }],
-      });
+        const expired = await post(path, { simulatedResult: 'success' })
+        expect(expired.status).toBe(409)
+        expect(await expired.json()).toMatchObject({
+          error: { code: 'ORDER_EXPIRED' },
+        })
+        const details = await get(`/orders/${orderId}`)
+        expect(await details.json()).toMatchObject({
+          status: 'expired',
+          paymentStatus: 'expired',
+          payments: [{ status: failFirst ? 'failed' : 'expired' }],
+        })
+        await expect(getCustomerCounts()).resolves.toEqual({
+          ...before,
+          abandonedOrdersCount: before.abandonedOrdersCount + 1,
+        })
+      }
+    })
+
+    it('expires at the deadline, preserves failed attempts and leaves paid orders unchanged', async () => {
+      const prisma = getPrisma()
+      const deadline = new Date('2000-01-01T00:00:00.000Z')
+      const pendingOrderId = await createOrder()
+      const failedOrderId = await createOrder()
+      const paidOrderId = await createOrder()
+      const orders = [pendingOrderId, failedOrderId, paidOrderId]
+      const before = await getCustomerCounts()
+
+      expect(
+        (
+          await post(`/orders/${failedOrderId}/payments`, {
+            simulatedResult: 'failure',
+          })
+        ).status,
+      ).toBe(201)
+      expect(
+        (
+          await post(`/orders/${paidOrderId}/payments`, {
+            simulatedResult: 'success',
+          })
+        ).status,
+      ).toBe(201)
+      await prisma.order.updateMany({
+        where: { id: { in: orders } },
+        data: { expiresAt: deadline },
+      })
+
+      await expect(
+        expireOverdueOrders(prisma, new Date(deadline.getTime() - 1)),
+      ).resolves.toEqual({
+        expiredCount: 0,
+      })
+      const results = await Promise.all([
+        expireOverdueOrders(prisma, deadline),
+        expireOverdueOrders(prisma, deadline),
+      ])
+      expect(
+        results.reduce((count, result) => count + result.expiredCount, 0),
+      ).toBe(2)
       await expect(getCustomerCounts()).resolves.toEqual({
-        ...before,
-        abandonedOrdersCount: before.abandonedOrdersCount + 1,
-      });
-    }
-  });
+        completedOrdersCount: before.completedOrdersCount + 1,
+        abandonedOrdersCount: before.abandonedOrdersCount + 2,
+      })
 
-  it("expires at the deadline, preserves failed attempts and leaves paid orders unchanged", async () => {
-    const prisma = getPrisma();
-    const deadline = new Date("2000-01-01T00:00:00.000Z");
-    const pendingOrderId = await createOrder();
-    const failedOrderId = await createOrder();
-    const paidOrderId = await createOrder();
-    const orders = [pendingOrderId, failedOrderId, paidOrderId];
-    const before = await getCustomerCounts();
-
-    expect((await post(`/orders/${failedOrderId}/payments`, { simulatedResult: "failure" })).status).toBe(201);
-    expect((await post(`/orders/${paidOrderId}/payments`, { simulatedResult: "success" })).status).toBe(201);
-    await prisma.order.updateMany({
-      where: { id: { in: orders } },
-      data: { expiresAt: deadline },
-    });
-
-    await expect(expireOverdueOrders(prisma, new Date(deadline.getTime() - 1))).resolves.toEqual({
-      expiredCount: 0,
-    });
-    const results = await Promise.all([
-      expireOverdueOrders(prisma, deadline),
-      expireOverdueOrders(prisma, deadline),
-    ]);
-    expect(results.reduce((count, result) => count + result.expiredCount, 0)).toBe(2);
-    await expect(getCustomerCounts()).resolves.toEqual({
-      completedOrdersCount: before.completedOrdersCount + 1,
-      abandonedOrdersCount: before.abandonedOrdersCount + 2,
-    });
-
-    await expect(prisma.order.findUniqueOrThrow({ where: { id: pendingOrderId } })).resolves.toMatchObject({
-      status: "expired",
-      paymentStatus: "expired",
-    });
-    await expect(prisma.payment.findMany({ where: { orderId: pendingOrderId } })).resolves.toMatchObject([
-      { status: "expired" },
-    ]);
-    await expect(prisma.order.findUniqueOrThrow({ where: { id: failedOrderId } })).resolves.toMatchObject({
-      status: "expired",
-      paymentStatus: "expired",
-    });
-    await expect(prisma.payment.findMany({ where: { orderId: failedOrderId } })).resolves.toMatchObject([
-      { status: "failed" },
-    ]);
-    await expect(prisma.order.findUniqueOrThrow({ where: { id: paidOrderId } })).resolves.toMatchObject({
-      status: "paid",
-      paymentStatus: "succeeded",
-      expiresAt: deadline,
-    });
-    await expect(expireOverdueOrders(prisma, deadline)).resolves.toEqual({ expiredCount: 0 });
-  });
-});
+      await expect(
+        prisma.order.findUniqueOrThrow({ where: { id: pendingOrderId } }),
+      ).resolves.toMatchObject({
+        status: 'expired',
+        paymentStatus: 'expired',
+      })
+      await expect(
+        prisma.payment.findMany({ where: { orderId: pendingOrderId } }),
+      ).resolves.toMatchObject([{ status: 'expired' }])
+      await expect(
+        prisma.order.findUniqueOrThrow({ where: { id: failedOrderId } }),
+      ).resolves.toMatchObject({
+        status: 'expired',
+        paymentStatus: 'expired',
+      })
+      await expect(
+        prisma.payment.findMany({ where: { orderId: failedOrderId } }),
+      ).resolves.toMatchObject([{ status: 'failed' }])
+      await expect(
+        prisma.order.findUniqueOrThrow({ where: { id: paidOrderId } }),
+      ).resolves.toMatchObject({
+        status: 'paid',
+        paymentStatus: 'succeeded',
+        expiresAt: deadline,
+      })
+      await expect(expireOverdueOrders(prisma, deadline)).resolves.toEqual({
+        expiredCount: 0,
+      })
+    })
+  },
+)

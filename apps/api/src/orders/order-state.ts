@@ -1,25 +1,28 @@
-import type { Prisma } from "../../generated/prisma/client.js";
+import type { Prisma } from '../../generated/prisma/client.js'
 
 export type OrderActionErrorCode =
-  | "ORDER_NOT_FOUND"
-  | "ORDER_NOT_PENDING"
-  | "ORDER_EXPIRED"
-  | "REFUND_NOT_AVAILABLE"
-  | "IDEMPOTENCY_KEY_CONFLICT";
+  | 'ORDER_NOT_FOUND'
+  | 'ORDER_NOT_PENDING'
+  | 'ORDER_EXPIRED'
+  | 'REFUND_NOT_AVAILABLE'
+  | 'IDEMPOTENCY_KEY_CONFLICT'
 
 export class OrderActionError extends Error {
-  constructor(public readonly code: OrderActionErrorCode, message: string) {
-    super(message);
-    this.name = "OrderActionError";
+  constructor(
+    public readonly code: OrderActionErrorCode,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'OrderActionError'
   }
 }
 
 export async function lockOrder(tx: Prisma.TransactionClient, id: string) {
   const rows = await tx.$queryRaw<{ id: string }[]>`
     SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE
-  `;
+  `
   if (rows.length === 0) {
-    throw new OrderActionError("ORDER_NOT_FOUND", "Order not found");
+    throw new OrderActionError('ORDER_NOT_FOUND', 'Order not found')
   }
-  return tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
+  return tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } })
 }

@@ -1,121 +1,122 @@
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../generated/prisma/client.js";
-import "../src/environment.js";
+import { PrismaPg } from '@prisma/adapter-pg'
+import { PrismaClient } from '../generated/prisma/client.js'
+import '../src/environment.js'
 
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) throw new Error("DATABASE_URL is required to seed the database");
+const connectionString = process.env.DATABASE_URL
+if (!connectionString)
+  throw new Error('DATABASE_URL is required to seed the database')
 
-const adapter = new PrismaPg({ connectionString });
-const prisma = new PrismaClient({ adapter });
+const adapter = new PrismaPg({ connectionString })
+const prisma = new PrismaClient({ adapter })
 
 async function main() {
   const customers = prisma.customer.createMany({
     skipDuplicates: true,
     data: [
       {
-        id: "customer-gb-1",
-        name: "Alice Morgan",
-        email: "alice@example.com",
-        deliveryCountry: "GB",
-        orderCurrency: "GBP",
+        id: 'customer-gb-1',
+        name: 'Alice Morgan',
+        email: 'alice@example.com',
+        deliveryCountry: 'GB',
+        orderCurrency: 'GBP',
         completedOrdersCount: 3,
         abandonedOrdersCount: 1,
       },
       {
-        id: "customer-ie-1",
-        name: "Sean Kelly",
-        email: "sean@example.com",
-        deliveryCountry: "IE",
-        orderCurrency: "EUR",
+        id: 'customer-ie-1',
+        name: 'Sean Kelly',
+        email: 'sean@example.com',
+        deliveryCountry: 'IE',
+        orderCurrency: 'EUR',
         completedOrdersCount: 1,
         abandonedOrdersCount: 2,
       },
     ],
-  });
+  })
 
   const coupons = prisma.discountCoupon.createMany({
     skipDuplicates: true,
     data: [
       {
-        code: "FURNITURE10",
+        code: 'FURNITURE10',
         expired: false,
         discountPercentage: 10,
-        category: "furniture",
-        customerId: "customer-gb-1",
+        category: 'furniture',
+        customerId: 'customer-gb-1',
       },
       {
-        code: "ALL15",
+        code: 'ALL15',
         expired: false,
         discountPercentage: 15,
         category: null,
-        customerId: "customer-ie-1",
+        customerId: 'customer-ie-1',
       },
       {
-        code: "EXPIRED5",
+        code: 'EXPIRED5',
         expired: true,
         discountPercentage: 5,
         category: null,
-        customerId: "customer-gb-1",
+        customerId: 'customer-gb-1',
       },
     ],
-  });
+  })
 
   const products = prisma.product.createMany({
     skipDuplicates: true,
     data: [
       {
-        id: "product-chair",
-        name: "Oak Dining Chair",
-        shortDescription: "Solid oak dining chair",
+        id: 'product-chair',
+        name: 'Oak Dining Chair',
+        shortDescription: 'Solid oak dining chair',
         inStock: 12,
         allowSellingWhenOutOfStock: false,
-        category: "furniture",
+        category: 'furniture',
         gbpMinor: 12999,
         eurMinor: 14999,
       },
       {
-        id: "product-desk",
-        name: "Standing Desk",
-        shortDescription: "Height-adjustable desk",
+        id: 'product-desk',
+        name: 'Standing Desk',
+        shortDescription: 'Height-adjustable desk',
         inStock: 4,
         allowSellingWhenOutOfStock: false,
-        category: "furniture",
+        category: 'furniture',
         gbpMinor: 39999,
         eurMinor: 45999,
       },
       {
-        id: "product-headphones",
-        name: "Wireless Headphones",
-        shortDescription: "Noise-cancelling headphones",
+        id: 'product-headphones',
+        name: 'Wireless Headphones',
+        shortDescription: 'Noise-cancelling headphones',
         inStock: 20,
         allowSellingWhenOutOfStock: false,
-        category: "electronics",
+        category: 'electronics',
         gbpMinor: 8999,
         eurMinor: 9999,
       },
       {
-        id: "product-monitor",
-        name: "27-inch Monitor",
-        shortDescription: "QHD office monitor",
+        id: 'product-monitor',
+        name: '27-inch Monitor',
+        shortDescription: 'QHD office monitor',
         inStock: 0,
         allowSellingWhenOutOfStock: true,
-        category: "electronics",
+        category: 'electronics',
         gbpMinor: 24999,
         eurMinor: 27999,
       },
     ],
-  });
+  })
 
-  await prisma.$transaction([customers, coupons, products]);
+  await prisma.$transaction([customers, coupons, products])
 
-  console.log("Seeded customers, coupons and products.");
+  console.log('Seeded customers, coupons and products.')
 }
 
 main()
   .catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
+    console.error(error)
+    process.exitCode = 1
   })
   .finally(async () => {
-    await prisma.$disconnect();
-  });
+    await prisma.$disconnect()
+  })

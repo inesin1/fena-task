@@ -14,10 +14,13 @@
     "db:seed": "npm run db:seed -w @fena/api",
     "db:studio": "npm run db:studio -w @fena/api",
     "test:e2e": "playwright test",
-    "test:e2e:install": "playwright install chromium"
+    "test:e2e:install": "playwright install chromium",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "concurrently": "^9.2.1"
+    "concurrently": "^9.2.1",
+    "prettier": "^3.10.2"
   }
 }
