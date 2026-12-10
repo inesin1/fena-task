@@ -17,7 +17,7 @@ export function mockApi(handlers: Map<string, Handler>) {
     const handler = handlers.get(route)
     if (!handler) throw new Error(`Unexpected request: ${route}`)
     const { status = 200, body } = handler(
-      init?.body ? JSON.parse(String(init.body)) : undefined,
+      typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
     )
     return new Response(JSON.stringify(body), { status })
   })
@@ -41,5 +41,5 @@ export function requestBodies(
       ([url, init]) =>
         init?.method === 'POST' && new URL(url).pathname === pathname,
     )
-    .map(([, init]) => JSON.parse(String(init?.body)))
+    .map(([, init]) => JSON.parse(init?.body as string) as unknown)
 }

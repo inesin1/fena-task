@@ -48,7 +48,9 @@ function mockDatabase() {
     order: { create: vi.fn().mockResolvedValue({ id: 'order-1' }) },
     payment: { create: vi.fn() },
     $queryRaw: vi
-      .fn()
+      .fn<
+        (query: TemplateStringsArray, productId: string) => Promise<unknown>
+      >()
       .mockResolvedValue([{ inStock: 1, allowSellingWhenOutOfStock: true }]),
   }
   const $transaction = vi.fn((run: (transaction: typeof tx) => unknown) =>

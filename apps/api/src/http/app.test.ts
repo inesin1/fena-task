@@ -4,14 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PrismaClient } from '../../generated/prisma/client.js'
 import { createApp } from './app.js'
 
+const findProducts = vi.fn()
+
 function mockDatabase() {
-  return {
-    product: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue([{ id: 'product-chair', name: 'Oak Dining Chair' }]),
-    },
-  } as unknown as PrismaClient
+  findProducts.mockResolvedValue([
+    { id: 'product-chair', name: 'Oak Dining Chair' },
+  ])
+  return { product: { findMany: findProducts } } as unknown as PrismaClient
 }
 
 describe('backend API', () => {
@@ -131,9 +130,7 @@ describe('backend API', () => {
 
   it('keeps database diagnostics out of the response', async () => {
     const database = mockDatabase()
-    vi.mocked(database.product.findMany).mockRejectedValueOnce(
-      new Error('internal database details'),
-    )
+    findProducts.mockRejectedValueOnce(new Error('internal database details'))
     const baseUrl = await startApi(database)
     const response = await fetch(`${baseUrl}/products`)
     expect(response.status).toBe(500)

@@ -28,7 +28,7 @@ postgresFixture(
       expect([first.status, replay.status, conflicting.status]).toEqual([
         201, 200, 409,
       ])
-      const result = await first.json()
+      const result = (await first.json()) as { payment: object }
       expect(result).toMatchObject({
         payment: { status: 'failed' },
         order: { paymentStatus: 'pending' },

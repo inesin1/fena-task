@@ -139,7 +139,7 @@ postgresFixture(
 
       expect(responses.map(({ status }) => status).sort()).toEqual([200, 201])
       const [first, second] = await Promise.all(
-        responses.map((response) => response.json()),
+        responses.map((response) => response.json() as Promise<unknown>),
       )
       expect(second).toEqual(first)
       expect(first).not.toHaveProperty('idempotencyKey')

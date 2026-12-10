@@ -209,11 +209,7 @@ export async function previewOrder(
   input: CreateOrderInput,
 ) {
   const items = mergeOrderItemInputs(input.items)
-  const { customerId: _customerId, ...preview } = await prepareOrder(
-    prisma,
-    input,
-    items,
-  )
+  const { customerId, ...preview } = await prepareOrder(prisma, input, items)
   return preview
 }
 
