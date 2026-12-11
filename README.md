@@ -1,5 +1,7 @@
 # Fena Orders Assessment
 
+[![CI](https://github.com/inesin1/fena-task/actions/workflows/ci.yml/badge.svg)](https://github.com/inesin1/fena-task/actions/workflows/ci.yml)
+
 An Orders module for an existing e-commerce system. Customers browse products, apply a coupon, review a server-calculated order, simulate payments, receive an asynchronous confirmation email and request full refunds. Unpaid orders expire after 10 minutes without any browser activity.
 
 - [Domain model](docs/DOMAIN_MODEL.md): entities, statuses, transitions, calculation rules and assumptions.
@@ -44,7 +46,8 @@ All variables live in the root `.env`. `.env.example` contains working local def
 
 ```bash
 npm run db:generate   # generate the Prisma client
-npm run db:migrate    # apply migrations
+npm run db:migrate    # apply migrations (development)
+npm run db:deploy     # apply migrations without generating new ones (CI, production)
 npm run db:seed       # add sample customers, coupons and products
 npm run db:studio     # inspect data, including the Notification outbox
 ```
@@ -260,10 +263,8 @@ Before a production launch:
 
 ## AI-assisted development
 
-AI (Claude Code) was used as a pair engineer throughout. It read the assessment and the codebase, proposed plans, implemented changes, ran tests and the application, and checked its own work. Decisions with business impact stayed with me. [`docs/PLAN.md`](docs/PLAN.md) is the shared plan that the AI updated after each phase.
+I used Codex and Claude Code for development, testing, and prototyping. I made the decisions that affected business behavior. The [implementation plan](docs/PLAN.md) records those decisions.
 
-Representative interactions (prompts translated from Russian):
-
-- **Planning before coding.** Prompt: *"Execute phase 9 of the plan."* Before writing the frontend, the AI checked the API and found there was no way to show totals before creating an order. It offered three options: a preview endpoint, treating a created pending order as the preview, or calculating on the client. It recommended the preview endpoint because it keeps pricing rules on the server and does not reserve stock or start the payment timer. I agreed, and the creation logic was split into a shared `prepareOrder` step.
-- **Reviewing against the requirements.** Prompt: *"Regarding refunds, check what the assessment requires. If it doesn't match, fix it right away."* The AI compared section 7.4 of the assessment with the implementation, confirmed the refund rules, and found that the effect of a refund on stock was not documented. It recorded the assumption with its reasoning. It also noticed that the customer's `completedOrdersCount` and `abandonedOrdersCount` were never updated. I asked for that to be implemented.
-- **Validating instead of trusting.** A browser smoke test of the checkout failed once. Instead of rerunning it, the AI found in the Vite log that its own edit to `index.html` had reloaded the page during the test, then confirmed with three clean runs. For new tests it temporarily broke the code under test, for example by skipping the stock-update check, to prove the tests fail. While writing the rollback test it found that a `FOR UPDATE` lock blocked the foreign-key check earlier than intended and switched to `FOR NO KEY UPDATE` to reproduce the real race.
+- **Checkout preview.** “Implement the checkout UI according to phase 9 of the plan.” While reviewing the API, Claude Code found that checkout had no way to show totals before creating an order. We compared three options, and I chose a preview endpoint that reuses the order creation pricing logic without reserving stock or starting the payment timer.
+- **Refund review.** “Check the refund implementation against the assessment and fix any discrepancies.” Claude Code checked the implementation against section 7.4 and documented the assumption that refunds leave stock as it is. The review also found that customer order counters were missing updates, which I asked it to implement.
+- **Verifying the work.** A browser smoke test of the checkout failed once. Instead of rerunning it, Claude Code traced the failure in the Vite log to its own edit of `index.html` reloading the page mid-test. For new tests I had it temporarily break the code under test to prove the tests fail. Doing this for the rollback test showed that `FOR UPDATE` blocked the foreign-key check too early, so the test switched to `FOR NO KEY UPDATE` to reproduce the real race.
