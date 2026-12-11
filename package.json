@@ -13,6 +13,7 @@
     "typecheck": "npm run build -w @fena/shared && npm run typecheck --workspaces && tsc -p tsconfig.json",
     "db:generate": "npm run db:generate -w @fena/api",
     "db:migrate": "npm run db:migrate -w @fena/api",
+    "db:deploy": "npm run db:deploy -w @fena/api",
     "db:seed": "npm run db:seed -w @fena/api",
     "db:studio": "npm run db:studio -w @fena/api",
     "test:e2e": "playwright test",
