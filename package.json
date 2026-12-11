@@ -9,7 +9,7 @@
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @fena/api\" \"npm run dev -w @fena/web\"",
     "build": "npm run build -w @fena/shared && npm run build -w @fena/api && npm run build -w @fena/web",
     "test": "npm run test -w @fena/api && npm run test -w @fena/web",
-    "lint": "eslint .",
+    "lint": "npm run build -w @fena/shared && eslint .",
     "typecheck": "npm run build -w @fena/shared && npm run typecheck --workspaces && tsc -p tsconfig.json",
     "db:generate": "npm run db:generate -w @fena/api",
     "db:migrate": "npm run db:migrate -w @fena/api",
